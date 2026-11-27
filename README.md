@@ -1,22 +1,22 @@
 # Destroza Crafts
 
-Berufe-Helfer für **WoW Forever** im EllesmereUI-Stil, Start über den Minimap-Button.
+Profession helper for **WoW Forever** in EllesmereUI style, opened via the minimap button.
 
-- **Vendor Crafts** – welche Crafts beim Händler Gewinn bringen (Gewinn pro Craft, in deiner Crafting-Zeit und für volle Taschen), mit Live-Check der echten AH-Angebote und Warnung bei verdächtig billigen Einzelangeboten
-- **Skill-Up Crafts** – günstigster Weg zum Skillen
-- **Transmutes**, **Broker** (Investments verfolgen) und **Writs**
-- Im Auktionshaus: Button **Vendor Crafts live** unter Naowhs *Scan Prices* mit dem aktuell besten Deal
+- **Vendor Crafts** – which crafts make a profit at the vendor (profit per craft, within your crafting time and for full bags), with a live check of actual AH listings and a warning for suspiciously cheap single listings
+- **Skill-Up Crafts** – the cheapest way to level your profession
+- **Transmutes**, **Broker** (track investments) and **Writs**
+- At the Auction House: a **Vendor Crafts live** button below Naowh's *Scan Prices* showing the current best deal
 
-**Benötigt:** NaowhForever (für Rezepte und AH-Preise). Optional: NaowhForever_QoL, NaowhForever_Professions, EllesmereUI.
+**Requires:** NaowhForever (for recipes and AH prices). Optional: NaowhForever_QoL, NaowhForever_Professions, EllesmereUI.
 
 ## Installation
 
-**Mit WowUp (empfohlen, Updates kommen automatisch):**
-1. In WowUp **Get Addons** öffnen und oben **Install from URL** wählen.
-2. `https://github.com/d3stroza/Destroza_Crafts` eintragen und installieren.
-3. Neue Versionen zeigt WowUp dann wie jedes andere Addon zum Updaten an.
+**With WowUp (recommended, updates arrive automatically):**
+1. In WowUp, open **Get Addons** and choose **Install from URL** at the top.
+2. Enter `https://github.com/d3stroza/Destroza_Crafts` and install.
+3. WowUp then shows new versions for updating like any other addon.
 
-**Von Hand:** Unter **Releases** (rechts auf dieser Seite) die neueste ZIP laden und den Inhalt nach `World of Warcraft/_forever_/Interface/AddOns/` entpacken.
+**Manually:** Download the latest ZIP under **Releases** (on the right side of this page) and extract its contents to `World of Warcraft/_forever_/Interface/AddOns/`.
 
-## Patchnotes
-Alle Änderungen stehen in [CHANGELOG.md](CHANGELOG.md) und bei jedem Release.
+## Patch notes
+All changes are listed in [CHANGELOG.md](CHANGELOG.md) and with every release.
