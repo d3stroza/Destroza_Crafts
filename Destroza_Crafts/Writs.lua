@@ -1,0 +1,994 @@
+-- Destroza Vendor Crafts - Writs: the planner behind the Writs tab.
+--
+-- Two goals on one page:
+--   Reputation  (Durotar Supply and Logistics / Azeroth Commerce Authority) from
+--               Craftsman's Writs, each writ once a day.
+--   Merchant's Favor from filled Waylaid Crates.
+--
+-- Everything is read at runtime, nothing is copied from another addon:
+--   * the writs per profession and the item each writ asks for: Naowh
+--     (nf.Market.WRITS, nf.WritRequests), the crates and their fillings: Naowh
+--     (nf.WaylaidCrates), every price: Naowh's AH scan (ns.BuyPrice / nf.AuctionPrice)
+--   * the writ's quest, its customer and the customer's spot: Naowh's quest
+--     database (NaowhForever_DiscoveryData); QuestieDB, when installed, fills the
+--     gaps and adds the count and the reputation
+--   * what QuestieDB doesn't know is learned in game and kept: the customer's map
+--     pin when you accept a writ, your spot when you hand it in, the reputation
+--     and the coin pouch it paid, the Favor a crate paid.
+local _, ns = ...
+
+local WR = {}
+ns.Writs = WR
+
+local TAG = "|cffffd200Destroza Writs:|r "
+local AH_CUT = 0.05
+
+-- Reputation per writ tier when nothing better is known (public guides, launch week).
+local TIER_REP = { J = 75, E = 125, A = 200 }
+local TIER_POUCH = { J = 3300, E = 7000, A = 7500 }   -- coin pouch, copper, until learned
+local TIER_NAME = { J = "Journeyman", E = "Expert", A = "Artisan" }
+
+-- Waylaid Crates: Favor by tier, doubled for an uncommon (green) crate; the
+-- hand-in also pays half the Favor in silver.
+local CRATE_FAVOR = { Apprentice = 5, Journeyman = 10, Expert = 15, Artisan = 20 }
+
+-- Where filled crates are handed in (approximate until you hand one in: then your spot is kept).
+local CRATE_CLERK = {
+    Horde = { name = "Durotar Supply and Logistics camp", mapName = "The Barrens", x = 42.0, y = 33.0 },
+    Alliance = { name = "Azeroth Commerce Authority camp", mapName = "Redridge Mountains", x = 9.7, y = 70.9 },
+}
+
+local function db() return ns.db.writs end
+local function Naowh() return ns.Naowh() end
+
+-------------------------------------------------------------------------------
+-- Maps by name (so no map IDs need shipping)
+-------------------------------------------------------------------------------
+local mapByName
+local function MapID(name)
+    if not name then return end
+    if not mapByName then
+        mapByName = {}
+        local function Walk(id, depth)
+            local info = C_Map.GetMapInfo(id)
+            if not info or depth > 4 then return end
+            if info.name and not mapByName[info.name] and info.mapType and info.mapType >= 3 then
+                mapByName[info.name] = id
+            end
+            for _, child in ipairs(C_Map.GetMapChildrenInfo(id) or {}) do Walk(child.mapID, depth + 1) end
+        end
+        pcall(Walk, 947, 0)   -- Azeroth
+        pcall(Walk, 946, 0)   -- Cosmic
+    end
+    return mapByName[name]
+end
+WR.MapID = MapID
+
+function WR.ZoneName(map)
+    local info = map and C_Map.GetMapInfo(map)
+    return info and info.name or "?"
+end
+
+-------------------------------------------------------------------------------
+-- QuestieDB (optional)
+-------------------------------------------------------------------------------
+local function Q()
+    local lib = rawget(_G, "LibQuestieDB")
+    if lib and lib.Quest and lib.Npc and lib.Item then return lib end
+end
+
+local areaToMap
+local function AreaToUiMap(area)
+    local lib = Q()
+    if not lib then return end
+    if areaToMap == nil then
+        areaToMap = false
+        local ok, mod = pcall(function() return lib.Support and lib.Support.Get and lib.Support.Get("ZoneDB") end)
+        local t = ok and mod and mod.private and mod.private.areaIdToUiMapId
+        if type(t) == "table" then areaToMap = t end
+    end
+    return areaToMap and areaToMap[area]
+end
+
+local function SafeGet(entity, id, key)
+    local ok, v = pcall(entity.Get, id, key)
+    if ok then return v end
+end
+
+-- The quest a writ starts, its customer and spot, the count and the reputation.
+local function FromQuestie(writ)
+    local lib = Q()
+    if not lib then return end
+    local quest = SafeGet(lib.Item, writ, "startQuest")
+    if not quest then return end
+    local out = { quest = quest }
+    local fin = SafeGet(lib.Quest, quest, "finishedBy")
+    local npc = fin and fin[1] and fin[1][1]
+    if npc then
+        out.npcID = npc
+        out.npc = SafeGet(lib.Npc, npc, "name")
+        local spawns = SafeGet(lib.Npc, npc, "spawns")
+        if type(spawns) == "table" then
+            for area, list in pairs(spawns) do
+                local map = AreaToUiMap(area)
+                local p = list and list[1]
+                if map and p and p[1] and p[1] > 0 then
+                    out.map, out.x, out.y = map, p[1], p[2]
+                    break
+                end
+            end
+        end
+    end
+    local obj = SafeGet(lib.Quest, quest, "objectives")
+    if type(obj) == "table" and type(obj[3]) == "table" then
+        for _, o in ipairs(obj[3]) do
+            if o[1] ~= writ then out.item, out.count = o[1], o[3] or 1 end
+        end
+    end
+    local rep = SafeGet(lib.Quest, quest, "reputationReward")
+    if type(rep) == "table" and rep[1] and tonumber(rep[1][2]) and rep[1][2] > 0 and rep[1][2] < 1000 then
+        out.rep = rep[1][2]
+    end
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- Naowh's quest database (NaowhForever_DiscoveryData, load-on-demand)
+--   D.Items[itemID]  = { questID, objective, ... }  quests that ask for the item
+--   D.HandIns[quest] = { npc, uiMapID, x, y }
+-------------------------------------------------------------------------------
+local naowhQuests
+local function NaowhQuests()
+    if naowhQuests ~= nil then return naowhQuests or nil end
+    naowhQuests = false
+    local nf = Naowh()
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("NaowhForever_DiscoveryData")
+    if not loaded and C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "NaowhForever_DiscoveryData") end
+    local D = nf and rawget(nf, "CompletoQuestData") or (nf and nf.CompletoQuestData)
+    local ok, items, hand = pcall(function() return D.Items, D.HandIns end)
+    if ok and type(items) == "table" and type(hand) == "table" then
+        naowhQuests = { items = items, hand = hand }
+    end
+    return naowhQuests or nil
+end
+
+local function FromNaowh(writ)
+    local D = NaowhQuests()
+    local entry = D and D.items[writ]
+    local quest = entry and entry[1]
+    if not quest then return end
+    local out = { quest = quest }
+    local h = D.hand[quest]
+    if h then out.npc, out.map, out.x, out.y = h[1], h[2], h[3], h[4] end
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- The writs
+-------------------------------------------------------------------------------
+local writs        -- [writID] = info
+local writByQuest = {}
+
+local function Tier(info)
+    local name = C_Item.GetItemNameByID(info.id)
+    -- Not in the writ's name: by the reputation it paid or QuestieDB's,
+    -- else guessed from the requested item's level.
+    local rep = info.repLearned or info.repQuestie
+    if rep then
+        if rep >= 180 then return "A" elseif rep >= 110 then return "E" else return "J" end
+    end
+    local lvl = info.item and select(4, C_Item.GetItemInfo(info.item))
+    if lvl then
+        if lvl >= 50 then return "A" elseif lvl >= 35 then return "E" end
+        return "J"
+    end
+    return "J", name
+end
+
+local function BuildWrits()
+    local nf = Naowh()
+    local list = nf and nf.Market and nf.Market.WRITS
+    local requests = nf and nf.WritRequests
+    if not list then return nil end
+    writs = {}
+    wipe(writByQuest)
+    for profID, ids in pairs(list) do
+        for _, id in ipairs(ids) do
+            local info = writs[id]
+            if not info then
+                info = { id = id, profs = {} }
+                writs[id] = info
+                info.item = requests and requests[id]
+                -- Naowh first (quest, customer and spot), QuestieDB fills what's missing
+                -- (and is the only one with counts and reputation).
+                local nd = FromNaowh(id)
+                if nd then
+                    info.quest = nd.quest
+                    info.npc, info.map, info.x, info.y = nd.npc, nd.map, nd.x, nd.y
+                    info.source = nd.map and "naowh" or nil
+                end
+                local qd = FromQuestie(id)
+                if qd then
+                    info.quest = info.quest or qd.quest
+                    if not info.map and qd.map then
+                        info.npc, info.map, info.x, info.y = qd.npc, qd.map, qd.x, qd.y
+                        info.source = "questie"
+                    end
+                    info.npc = info.npc or qd.npc
+                    info.item = info.item or qd.item
+                    info.count = qd.count
+                    info.repQuestie = qd.rep
+                end
+                if info.quest then writByQuest[info.quest] = id end
+            end
+            info.profs[#info.profs + 1] = profID
+        end
+    end
+    -- What you learned in game wins.
+    for id, l in pairs(db().learned) do
+        local info = writs[id]
+        if info then
+            if l.npc then info.npc = l.npc end
+            if l.map and l.x and (l.handedIn or not info.map) then
+                info.map, info.x, info.y, info.source = l.map, l.x, l.y, "learned"
+            end
+            if l.count then info.count = l.count end
+            if l.rep then info.repLearned = l.rep end
+            if l.quest then info.quest = l.quest; writByQuest[l.quest] = id end
+        end
+    end
+    return writs
+end
+
+function WR.All()
+    return writs or BuildWrits() or {}
+end
+
+function WR.Invalidate() writs = nil end
+
+local function Diplomat() return 1 + (db().diplomat or 0) * 0.02 end
+
+function WR.Rep(info)
+    local base = info.repLearned and info.repLearned / (info.learnedBonus or 1) or info.repQuestie
+    local tier = Tier(info)
+    return math.floor((base or TIER_REP[tier]) * Diplomat() + 0.5), base == nil
+end
+
+function WR.Pouch(info)
+    local tier = Tier(info)
+    local p = db().pouch[tier]
+    return p and p.n > 0 and math.floor(p.sum / p.n) or TIER_POUCH[tier], tier
+end
+
+function WR.TierName(info) return TIER_NAME[(Tier(info))] end
+
+-------------------------------------------------------------------------------
+-- Daily limit: each writ once a day (per character)
+-------------------------------------------------------------------------------
+local function LastReset()
+    local left = GetQuestResetTime and GetQuestResetTime()
+    if not left and C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset then
+        left = C_DateAndTime.GetSecondsUntilDailyReset()
+    end
+    return GetServerTime() + (left or 0) - 86400
+end
+
+local function Char()
+    local guid = UnitGUID("player")
+    db().chars[guid] = db().chars[guid] or { done = {} }
+    return db().chars[guid]
+end
+
+function WR.DoneToday(id)
+    local t = Char().done[id]
+    return t and t >= LastReset()
+end
+
+-------------------------------------------------------------------------------
+-- What you have: writs in the bags, accepted writs, requested items
+-------------------------------------------------------------------------------
+local function Count(id) return id and (C_Item.GetItemCount(id, false) or 0) or 0 end
+
+local function InLog()
+    local out = {}
+    local n = C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or 0
+    for i = 1, n do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.questID then
+            local id = writByQuest[info.questID]
+            if not id and info.title and info.title:find("^Craftsman's Writ") then
+                for wid, w in pairs(WR.All()) do
+                    if C_Item.GetItemNameByID(wid) == info.title then id = wid; w.quest = info.questID; writByQuest[info.questID] = wid end
+                end
+            end
+            if id then out[id] = info.questID end
+        end
+    end
+    return out
+end
+WR.InLog = InLog
+
+-------------------------------------------------------------------------------
+-- Prices
+-------------------------------------------------------------------------------
+local function AH(id)
+    local nf = Naowh()
+    local p = nf and nf.AuctionPrice and nf.AuctionPrice(id)
+    local n = nf and nf.AuctionListed and nf.AuctionListed(id)
+    return p, n
+end
+
+-- What getting the requested item costs: from the bags (free), the AH/merchant,
+-- or crafting it from reagents if this character knows the recipe and it is cheaper.
+local craftMemo = {}
+local function CraftCost(item)
+    if craftMemo[item] ~= nil then return craftMemo[item] or nil end
+    craftMemo[item] = false
+    local nf = Naowh()
+    for profID in pairs(ns.skills or {}) do
+        local data = nf.RecipeData and nf.RecipeData[profID]
+        for _, r in ipairs(data and data.recipes or {}) do
+            if r.item == item and ns.Known(r.spell) then
+                local reag = nf.Professions.RecipeReagents[r.spell]
+                if reag then
+                    local cost = 0
+                    for i = 1, #reag, 2 do
+                        local each = ns.BuyPrice(reag[i])
+                        if not each then cost = nil break end
+                        cost = cost + each * (reag[i + 1] or 1)
+                    end
+                    if cost then
+                        cost = cost / (reag.made or 1)
+                        if not craftMemo[item] or cost < craftMemo[item] then craftMemo[item] = cost end
+                    end
+                end
+            end
+        end
+    end
+    return craftMemo[item] or nil
+end
+
+function WR.ItemCost(item, need, useBags)
+    if not item then return nil end
+    local have = useBags and Count(item) or 0
+    local buy = math.max(0, need - have)
+    if buy == 0 then return 0, 0, "bags" end
+    local each, from = ns.BuyPrice(item)
+    local how = from
+    if db().craftOwn then
+        local c = CraftCost(item)
+        if c and (not each or c < each) then each, how = c, "craft" end
+    end
+    if not each then return nil, buy end
+    return each * buy, buy, how
+end
+
+-------------------------------------------------------------------------------
+-- Candidates for a reputation plan
+-------------------------------------------------------------------------------
+-- One entry per writ you could hand in today.
+function WR.Candidates()
+    wipe(craftMemo)
+    local s = db()
+    local logged = InLog()
+    local out, why = {}, { done = 0, noPrice = 0, noCustomer = 0 }
+    for id, info in pairs(WR.All()) do
+        if WR.DoneToday(id) then
+            why.done = why.done + 1
+        else
+            local own = Count(id) > 0 or logged[id]
+            local need = info.count or 1
+            local itemCost, buyItems, how = WR.ItemCost(info.item, need, s.useBags)
+            local writCost, listed = 0, nil
+            if not own then
+                writCost, listed = AH(id)
+                if not writCost or (listed and listed < 1) then writCost = nil end
+            end
+            if writCost and itemCost then
+                local rep, guessed = WR.Rep(info)
+                local pouch = WR.Pouch(info)
+                local cost = writCost + itemCost
+                local net = cost - (s.countPouch and pouch or 0)
+                out[#out + 1] = { id = id, info = info, own = own and true or false, logged = logged[id],
+                    writCost = writCost, itemCost = itemCost, buyItems = buyItems, how = how, cost = cost,
+                    net = net, rep = rep, repGuess = guessed, pouch = pouch,
+                    stop = info.npc or (info.map and ("zone:" .. info.map)) or ("?" .. id) }
+                if not info.map then why.noCustomer = why.noCustomer + 1 end
+            else
+                why.noPrice = why.noPrice + 1
+            end
+        end
+    end
+    return out, why
+end
+
+-------------------------------------------------------------------------------
+-- Travel estimate (no route data: straight lines on the continent, flights assumed)
+-------------------------------------------------------------------------------
+local function WorldPos(map, x, y)
+    if not (map and x and y and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+    local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x / 100, y / 100))
+    if ok and cont and pos then
+        local px, py = pos:GetXY()
+        return cont, px, py
+    end
+end
+WR.WorldPos = WorldPos
+
+local function PlayerWorld()
+    local map = C_Map.GetBestMapForUnit("player")
+    local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return end
+    local x, y = pos:GetXY()
+    return WorldPos(map, x * 100, y * 100)
+end
+
+-- Frequent Flier (Legacy talent): flights 20% faster and half price.
+local FREQUENT_FLIER = 1225490
+function WR.FrequentFlier()
+    if IsPlayerSpell and IsPlayerSpell(FREQUENT_FLIER) then return true end
+    return (db().frequentFlier or 0) > 0
+end
+local function FlightSpeed() return WR.FrequentFlier() and 1.2 or 1 end
+
+-- What the flights to one stop cost (your estimate; Frequent Flier halves it).
+function WR.FlightCost()
+    if not db().countFlights then return 0 end
+    return (db().flightCost or 0) * (WR.FrequentFlier() and 0.5 or 1)
+end
+
+-- Minutes for a stop: the flight (faster with Frequent Flier) plus ~2 minutes
+-- on the ground; another continent adds a boat or zeppelin.
+local RIDE = 2
+local function LegMinutes(fromCont, fx, fy, toCont, tx, ty)
+    local flight = math.max(1, db().stopMinutes - RIDE) / FlightSpeed()
+    if not (fromCont and toCont) then return flight + RIDE end
+    if fromCont ~= toCont then return flight + RIDE + 8 end
+    local yards = math.sqrt((fx - tx) ^ 2 + (fy - ty) ^ 2)
+    -- ~1 minute of flight per 600 yards, at most a bit over a normal stop.
+    local f = math.min(flight * 1.6, yards / 600 / FlightSpeed())
+    return math.max(RIDE, f + RIDE)
+end
+
+-- Order stops: this continent first, nearest next each time.
+function WR.OrderStops(stops)
+    local cont, px, py = PlayerWorld()
+    local left = {}
+    for _, st in ipairs(stops) do
+        st.cont, st.wx, st.wy = WorldPos(st.map, st.x, st.y)
+        left[#left + 1] = st
+    end
+    local ordered, minutes = {}, 0
+    while #left > 0 do
+        local best, bestD, bestI
+        for i, st in ipairs(left) do
+            local d
+            if st.cont and cont and st.cont == cont and px then
+                d = (st.wx - px) ^ 2 + (st.wy - py) ^ 2
+            elseif st.cont and cont then
+                d = 1e12 + (st.wx or 0) ^ 2   -- other continent: after this one
+            else
+                d = 1e13                      -- unknown spot: last
+            end
+            if not bestD or d < bestD then best, bestD, bestI = st, d, i end
+        end
+        minutes = minutes + LegMinutes(cont, px, py, best.cont, best.wx, best.wy)
+        if best.cont then cont, px, py = best.cont, best.wx, best.wy end
+        ordered[#ordered + 1] = best
+        table.remove(left, bestI)
+    end
+    return ordered, minutes
+end
+
+-------------------------------------------------------------------------------
+-- Reputation plans: Cheapest, Optimized, Fastest
+-------------------------------------------------------------------------------
+local function Stops(picks)
+    local byKey, list = {}, {}
+    for _, c in ipairs(picks) do
+        local st = byKey[c.stop]
+        if not st then
+            st = { key = c.stop, npc = c.info.npc, map = c.info.map, x = c.info.x, y = c.info.y, writs = {}, rep = 0, cost = 0 }
+            byKey[c.stop] = st
+            list[#list + 1] = st
+        end
+        st.writs[#st.writs + 1] = c
+        st.rep = st.rep + c.rep
+        st.cost = st.cost + c.cost
+    end
+    return list
+end
+
+local function Summ(name, picks)
+    local stops = Stops(picks)
+    local ordered, minutes = WR.OrderStops(stops)
+    local rep, cost, pouch, buy = 0, 0, 0, 0
+    for _, c in ipairs(picks) do
+        rep, cost, pouch = rep + c.rep, cost + c.cost, pouch + c.pouch
+        if not c.own then buy = buy + 1 end
+        if c.buyItems and c.buyItems > 0 then buy = buy + 1 end
+    end
+    local flights = #ordered * WR.FlightCost()
+    cost = cost + flights
+    return { name = name, picks = picks, stops = ordered, rep = rep, cost = cost, pouch = pouch, flights = flights,
+        net = pouch - cost, minutes = minutes + (buy > 0 and 3 or 0), writs = #picks }
+end
+
+-- Writs you hold with the item already in the bags are always in.
+local function Free(c) return c.own and c.itemCost == 0 end
+
+local function Cheapest(cands, target)
+    table.sort(cands, function(a, b)
+        local fa, fb = Free(a), Free(b)
+        if fa ~= fb then return fa end
+        local ra, rb = a.net / a.rep, b.net / b.rep
+        if ra ~= rb then return ra < rb end
+        return a.id < b.id
+    end)
+    local picks, rep = {}, 0
+    for _, c in ipairs(cands) do
+        if not target or rep < target or Free(c) then
+            picks[#picks + 1] = c
+            rep = rep + c.rep
+        end
+    end
+    return picks
+end
+
+-- Fewest stops: whole customers, the most reputation per stop first.
+local function Fastest(cands, target)
+    local stops = Stops(cands)
+    for _, st in ipairs(stops) do
+        table.sort(st.writs, function(a, b) return a.net / a.rep < b.net / b.rep end)
+    end
+    local cont = PlayerWorld()
+    table.sort(stops, function(a, b)
+        local ca, cb = WorldPos(a.map, a.x, a.y), WorldPos(b.map, b.x, b.y)
+        local ha, hb = ca == cont, cb == cont
+        if ha ~= hb then return ha end
+        if a.rep ~= b.rep then return a.rep > b.rep end
+        return a.cost < b.cost
+    end)
+    local picks, rep = {}, 0
+    for _, st in ipairs(stops) do
+        if target and rep >= target then break end
+        for _, c in ipairs(st.writs) do
+            if target and rep >= target then break end
+            picks[#picks + 1] = c
+            rep = rep + c.rep
+        end
+    end
+    -- Free writs ride along wherever they are.
+    for _, c in ipairs(cands) do
+        local inPlan = false
+        for _, p in ipairs(picks) do if p == c then inPlan = true break end end
+        if not inPlan and Free(c) then picks[#picks + 1] = c end
+    end
+    return picks
+end
+
+-- Cheapest, but a stop is worth `stopValue` copper: a customer is only visited
+-- when what its writs save over the alternatives pays for the trip.
+local function Optimized(cands, target)
+    local value = db().stopValue + WR.FlightCost()
+    local stops = Stops(cands)
+    for _, st in ipairs(stops) do
+        table.sort(st.writs, function(a, b) return a.net / a.rep < b.net / b.rep end)
+    end
+    local picks, rep, visited = {}, 0, {}
+    local guard = 0
+    while (not target or rep < target) and guard < 400 do
+        guard = guard + 1
+        local bestScore, bestStop
+        for _, st in ipairs(stops) do
+            local nextWrit
+            for _, c in ipairs(st.writs) do if not c.picked then nextWrit = c break end end
+            if nextWrit then
+                local extra = visited[st.key] and 0 or value
+                local score = (nextWrit.net + extra) / nextWrit.rep
+                if not bestScore or score < bestScore then bestScore, bestStop = score, st end
+            end
+        end
+        if not bestStop then break end
+        -- Once at a customer, take every writ there that beats a new stop's price.
+        visited[bestStop.key] = true
+        for _, c in ipairs(bestStop.writs) do
+            if not c.picked and (c.net / c.rep <= bestScore or Free(c)) and (not target or rep < target) then
+                c.picked = true
+                picks[#picks + 1] = c
+                rep = rep + c.rep
+            end
+        end
+        if not target then
+            -- no target: only what you have
+            break
+        end
+    end
+    for _, c in ipairs(cands) do
+        if Free(c) and not c.picked then c.picked = true; picks[#picks + 1] = c end
+        c.picked = nil
+    end
+    return picks
+end
+
+function WR.PlanRep(target)
+    local cands, why = WR.Candidates()
+    if not target or target <= 0 then
+        -- Only what you have: every writ you hold.
+        local mine = {}
+        for _, c in ipairs(cands) do if c.own then mine[#mine + 1] = c end end
+        local p = Summ("Your writs", mine)
+        return { p }, why
+    end
+    local copy = function() local t = {} for i, c in ipairs(cands) do t[i] = c end return t end
+    local plans = {
+        Summ("Cheapest", Cheapest(copy(), target)),
+        Summ("Optimized", Optimized(copy(), target)),
+        Summ("Fastest", Fastest(copy(), target)),
+    }
+    local reach = 0
+    for _, c in ipairs(cands) do reach = reach + c.rep end
+    why.reach = reach
+    return plans, why
+end
+
+-------------------------------------------------------------------------------
+-- Merchant's Favor: the cheapest crates
+-------------------------------------------------------------------------------
+local function CrateFavor(id)
+    local name = C_Item.GetItemNameByID(id)
+    if not name then
+        -- not loaded yet: plan again once it is
+        WR.Name(id)
+        WR.needReplan = true
+        return
+    end
+    local tier = name:match(":%s*(%a+)")
+    local base = tier and CRATE_FAVOR[tier]
+    if not base then return end
+    local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id) or 1
+    local learned = db().crateFavor[id]
+    local favor = learned or (quality and quality >= 2 and base * 2 or base)
+    return favor, favor * 50, tier, learned == nil
+end
+WR.CrateFavor = CrateFavor
+
+function WR.PlanFavor(target)
+    local nf = Naowh()
+    local crates = nf and nf.WaylaidCrates
+    if not crates then return nil, "Naowh's Waylaid Crate data is not loaded." end
+    local s = db()
+    -- Items you own, used up as the plan takes them.
+    local bags = {}
+    local function Have(id)
+        if bags[id] == nil then bags[id] = s.useBags and Count(id) or 0 end
+        return bags[id]
+    end
+    -- AH supply, used up as the plan buys.
+    local supply = {}
+    local function Supply(id)
+        if supply[id] == nil then
+            local each, from, n = ns.BuyPrice(id)
+            supply[id] = { each = each, left = from == "vendor" and math.huge or (n or 0) }
+        end
+        return supply[id]
+    end
+    local options = {}
+    for crate, bundles in pairs(crates) do
+        local favor, silver, tier, guess = CrateFavor(crate)
+        if favor then
+            options[#options + 1] = { crate = crate, bundles = bundles, favor = favor, silver = silver, tier = tier, guess = guess }
+        end
+    end
+    local picks, total, cost, back, guard = {}, 0, 0, 0, 0
+    local byKey = {}
+    while total < target and guard < 2000 do
+        guard = guard + 1
+        local best
+        for _, o in ipairs(options) do
+            -- the crate: from the bags, else the AH
+            local crateCost, crateFrom
+            if Have(o.crate) > 0 then crateCost, crateFrom = 0, "bags"
+            else
+                local sup = Supply(o.crate)
+                if sup.each and sup.left > 0 then crateCost, crateFrom = sup.each, "ah" end
+            end
+            if crateCost then
+                for bi, b in ipairs(o.bundles) do
+                    local item, need = b[1], b[2]
+                    local have = Have(item)
+                    local buy = math.max(0, need - have)
+                    local sup = Supply(item)
+                    if buy == 0 or (sup.each and sup.left >= buy) then
+                        local fill = buy * (sup.each or 0)
+                        local net = crateCost + fill - o.silver
+                        local score = net / o.favor
+                        if not best or score < best.score then
+                            best = { o = o, bi = bi, item = item, need = need, buy = buy, crateCost = crateCost,
+                                crateFrom = crateFrom, fill = fill, score = score }
+                        end
+                    end
+                end
+            end
+        end
+        if not best then break end
+        -- take it
+        local o = best.o
+        if best.crateFrom == "bags" then bags[o.crate] = bags[o.crate] - 1
+        else Supply(o.crate).left = Supply(o.crate).left - 1 end
+        local fromBags = best.need - best.buy
+        bags[best.item] = Have(best.item) - fromBags
+        if best.buy > 0 then Supply(best.item).left = Supply(best.item).left - best.buy end
+        local key = o.crate .. ":" .. best.item
+        local row = byKey[key]
+        if not row then
+            row = { crate = o.crate, item = best.item, need = best.need, n = 0, crateBuy = 0, itemBuy = 0,
+                cost = 0, favor = 0, silver = 0, tier = o.tier, guess = o.guess }
+            byKey[key] = row
+            picks[#picks + 1] = row
+        end
+        row.n = row.n + 1
+        if best.crateFrom ~= "bags" then row.crateBuy = row.crateBuy + 1 end
+        row.itemBuy = row.itemBuy + best.buy
+        row.cost = row.cost + best.crateCost + best.fill
+        row.favor = row.favor + o.favor
+        row.silver = row.silver + o.silver
+        total = total + o.favor
+        cost = cost + best.crateCost + best.fill
+        back = back + o.silver
+    end
+    table.sort(picks, function(a, b) return a.cost / a.favor < b.cost / b.favor end)
+    return { picks = picks, favor = total, cost = cost, back = back, net = back - cost, reached = total >= target }
+end
+
+-------------------------------------------------------------------------------
+-- Standing and currency
+-------------------------------------------------------------------------------
+local FACTION_NAMES = { "Durotar Supply and Logistics", "Azeroth Commerce Authority" }
+
+local function IsSupplyFaction(name)
+    for _, want in ipairs(FACTION_NAMES) do if name == want then return true end end
+end
+
+function WR.Standing()
+    -- Forever has the modern reputation API (C_Reputation); the old one as a fallback.
+    local R = C_Reputation
+    if R and R.GetNumFactions and R.GetFactionDataByIndex then
+        for i = 1, R.GetNumFactions() or 0 do
+            local d = R.GetFactionDataByIndex(i)
+            if d and IsSupplyFaction(d.name) then
+                local low, high, value = d.currentReactionThreshold or 0, d.nextReactionThreshold or 0, d.currentStanding or 0
+                return { name = d.name, standing = d.reaction, label = _G["FACTION_STANDING_LABEL" .. (d.reaction or 4)],
+                    value = value, low = low, high = high, toNext = high > value and (high - value) or nil }
+            end
+        end
+        return
+    end
+    if not (GetNumFactions and GetFactionInfo) then return end
+    for i = 1, GetNumFactions() do
+        local name, _, standing, low, high, value = GetFactionInfo(i)
+        if IsSupplyFaction(name) then
+            return { name = name, standing = standing, label = _G["FACTION_STANDING_LABEL" .. (standing or 4)],
+                value = value, low = low, high = high, toNext = high and value and (high - value) }
+        end
+    end
+end
+
+function WR.Favor()
+    if not C_CurrencyInfo then return end
+    local size = C_CurrencyInfo.GetCurrencyListSize and C_CurrencyInfo.GetCurrencyListSize() or 0
+    for i = 1, size do
+        local info = C_CurrencyInfo.GetCurrencyListInfo(i)
+        if info and info.name == "Merchant's Favor" then
+            db().favorCurrency = info.currencyTypesID or db().favorCurrency
+            return info.quantity
+        end
+    end
+    local id = db().favorCurrency
+    local info = id and C_CurrencyInfo.GetCurrencyInfo(id)
+    return info and info.quantity
+end
+
+function WR.Clerk()
+    local faction = UnitFactionGroup("player")
+    local base = CRATE_CLERK[faction] or CRATE_CLERK.Horde
+    local learned = db().clerk[faction]
+    if learned then return learned end
+    return { name = base.name, map = MapID(base.mapName), x = base.x, y = base.y, approx = true }
+end
+
+-------------------------------------------------------------------------------
+-- Learning as you play
+-------------------------------------------------------------------------------
+local function Learned(id)
+    db().learned[id] = db().learned[id] or {}
+    return db().learned[id]
+end
+
+local function PlayerSpot()
+    local map = C_Map.GetBestMapForUnit("player")
+    local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return end
+    local x, y = pos:GetXY()
+    return map, math.floor(x * 1000 + 0.5) / 10, math.floor(y * 1000 + 0.5) / 10
+end
+
+-- On accepting a writ: its quest, the count it asks for, the map pin of the customer.
+local function LearnAccepted(questID)
+    local id = writByQuest[questID]
+    if not id then
+        local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+        if not (title and title:find("^Craftsman's Writ")) then return end
+        for wid in pairs(WR.All()) do
+            if C_Item.GetItemNameByID(wid) == title then id = wid break end
+        end
+        if not id then return end
+        writByQuest[questID] = id
+    end
+    local l = Learned(id)
+    l.quest = questID
+    -- Count from the objective "Item: 0/N"
+    local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questID)
+    for _, o in ipairs(objs or {}) do
+        if o.type == "item" and o.numRequired and o.numRequired > 1 then l.count = o.numRequired end
+    end
+    -- The pin: the next waypoint of the quest, if the game gives it.
+    if C_QuestLog.GetNextWaypoint then
+        local map, x, y = C_QuestLog.GetNextWaypoint(questID)
+        if map and x and not l.handedIn then l.map, l.x, l.y = map, x * 100, y * 100 end
+    end
+    WR.Invalidate()
+end
+
+local pendingTurnIn
+local function LearnTurnIn(questID, xp, money)
+    local id = writByQuest[questID]
+    if not id then return end
+    local l = Learned(id)
+    local map, x, y = PlayerSpot()
+    if map then l.map, l.x, l.y, l.handedIn = map, x, y, true end
+    l.npc = UnitName("npc") or UnitName("target") or l.npc
+    l.quest = questID
+    Char().done[id] = GetServerTime()
+    local info = WR.All()[id]
+    local tier = info and Tier(info) or "J"
+    if money and money > 0 then
+        local p = db().pouch[tier] or { sum = 0, n = 0 }
+        db().pouch[tier] = p
+        p.sum, p.n = p.sum + money, p.n + 1
+    end
+    pendingTurnIn = { id = id, t = GetTime() }
+    WR.Invalidate()
+    if WR.OnTurnIn then WR.OnTurnIn(id, questID) end
+end
+
+-- Reputation the hand-in paid (the chat line right after it).
+local function LearnRep(msg)
+    if not (pendingTurnIn and GetTime() - pendingTurnIn.t < 3) then return end
+    local amount
+    for _, want in ipairs(FACTION_NAMES) do
+        if msg:find(want, 1, true) then amount = tonumber(msg:match("(%d+)")) end
+    end
+    if amount then
+        local l = Learned(pendingTurnIn.id)
+        l.rep = amount
+        l.learnedBonus = Diplomat()
+        WR.Invalidate()
+    end
+    pendingTurnIn = nil
+end
+
+-- A filled crate handed in: the Favor it paid, and where the clerk stands.
+local lastFavor
+local function LearnFavor()
+    local now = WR.Favor()
+    if lastFavor and now and now > lastFavor and WR.recentCrate then
+        local gained = now - lastFavor
+        db().crateFavor[WR.recentCrate] = gained
+        local map, x, y = PlayerSpot()
+        if map then
+            db().clerk[UnitFactionGroup("player")] = { name = UnitName("npc") or UnitName("target") or "Crate clerk",
+                map = map, x = x, y = y }
+        end
+        WR.recentCrate = nil
+        if WR.OnCrate then WR.OnCrate() end
+    end
+    lastFavor = now
+end
+
+-- The sealed crate you hand in: remembered from the bags when the quest/gossip window shows.
+local function NoteCrate()
+    local nf = Naowh()
+    for crate in pairs(nf and nf.WaylaidCrates or {}) do
+        if Count(crate) > 0 then WR.recentCrate = crate return end
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_LOGIN", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "CHAT_MSG_COMBAT_FACTION_CHANGE",
+    "CURRENCY_DISPLAY_UPDATE", "GOSSIP_SHOW", "QUEST_DETAIL", "QUEST_COMPLETE", "BAG_UPDATE_DELAYED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, event, a, b, c)
+    if not ns.db then return end
+    if event == "PLAYER_LOGIN" then
+        C_Timer.After(6, function() lastFavor = WR.Favor() end)
+    elseif event == "QUEST_ACCEPTED" then
+        local questID = b or a
+        if type(questID) == "number" then C_Timer.After(0.5, function() LearnAccepted(questID) end) end
+    elseif event == "QUEST_TURNED_IN" then
+        LearnTurnIn(a, b, c)
+    elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
+        LearnRep(a or "")
+    elseif event == "CURRENCY_DISPLAY_UPDATE" then
+        LearnFavor()
+    elseif event == "GOSSIP_SHOW" or event == "QUEST_DETAIL" or event == "QUEST_COMPLETE" then
+        NoteCrate()
+    end
+    if WR.OnChange then WR.OnChange(event) end
+end)
+
+-------------------------------------------------------------------------------
+-- Shopping: Naowh's Shopping List
+-------------------------------------------------------------------------------
+function WR.ShopRep(plan)
+    local nf = Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
+    local n = 0
+    for _, c in ipairs(plan.picks) do
+        if not c.own then shop.AddItem(c.id, 1); n = n + 1 end
+        if c.buyItems and c.buyItems > 0 and c.how ~= "craft" then shop.AddItem(c.info.item, c.buyItems); n = n + 1 end
+    end
+    print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
+end
+
+function WR.ShopFavor(plan)
+    local nf = Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
+    local crates, items = {}, {}
+    for _, row in ipairs(plan.picks) do
+        if row.crateBuy > 0 then crates[row.crate] = (crates[row.crate] or 0) + row.crateBuy end
+        if row.itemBuy > 0 then items[row.item] = (items[row.item] or 0) + row.itemBuy end
+    end
+    local n = 0
+    for id, q in pairs(crates) do shop.AddItem(id, q); n = n + 1 end
+    for id, q in pairs(items) do shop.AddItem(id, q); n = n + 1 end
+    print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
+end
+
+-- An item's name; asks the game for it when it isn't loaded yet (the tab repaints when it comes).
+local nameWait = {}
+function WR.Name(id)
+    local n = id and C_Item.GetItemNameByID(id)
+    if n then return n end
+    if id and not nameWait[id] then
+        nameWait[id] = true
+        C_Item.RequestLoadItemDataByID(id)
+    end
+    return "|cff888888loading...|r"
+end
+
+local nameEv = CreateFrame("Frame")
+nameEv:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+local nameQueued = false
+nameEv:SetScript("OnEvent", function(_, _, id)
+    if not nameWait[id] then return end
+    nameWait[id] = nil
+    if nameQueued then return end
+    nameQueued = true
+    C_Timer.After(0.3, function()
+        nameQueued = false
+        if WR.needReplan and WR.Plan and WR.IsShown and WR.IsShown() then
+            WR.needReplan = false
+            WR.Plan()
+        elseif WR.Refresh then
+            WR.Refresh()
+        end
+    end)
+end)
+
+WR.TAG = TAG
+WR.AH_CUT = AH_CUT
+WR.Count = Count
