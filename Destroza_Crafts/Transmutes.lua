@@ -785,7 +785,11 @@ end
 -------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "BAG_UPDATE_COOLDOWN", "GET_ITEM_INFO_RECEIVED" }) do
+-- your own casts only: other players' casts (groups, battlegrounds) never reach us
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then
+    pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
+end
+for _, e in ipairs({ "BAG_UPDATE_COOLDOWN", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local itemQueued, cdQueued = false, false

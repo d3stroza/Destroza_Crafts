@@ -1,5 +1,8 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.4
+- Performance: Transmutes only listens to your own spell casts, not to every player's (noticeable in battlegrounds and raids).
+
 ## v1.11.3
 - Fixed: after a while the list showed "item 12345" with a red question mark instead of names and icons. The game drops item data from its cache; items are now simply loaded again instead of being given up for the rest of the session. Icons show at once while names load.
 
