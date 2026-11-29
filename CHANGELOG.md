@@ -1,5 +1,8 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.2
+- Warning chips moved up to the status line (next to the scan age), where they have room; the search bar now uses the freed space.
+
 ## v1.11.1
 - Warning chips above the list: when they don't fit next to the search bar, a single chip ends in "..." and several chips show only their "!" - hover for the full text.
 

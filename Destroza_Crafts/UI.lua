@@ -1207,8 +1207,7 @@ local function BuildList(list)
         liveBtn:SetEnabled(on)
         liveBtn:SetAlpha(on and 1 or 0.4)
     end
-    status:SetPoint("RIGHT", list, "RIGHT", -4, 0)
-
+    -- the status line is as wide as its text; the warning chips follow it
     -------------------------------------------------------------------------
     -- Top strip: the best craft right now (left), warnings (right)
     -------------------------------------------------------------------------
@@ -1289,8 +1288,9 @@ local function BuildList(list)
     -- Search bar: filters the rows by item name (or profession)
     -------------------------------------------------------------------------
     local sb = CreateFrame("Frame", nil, list)
-    sb:SetSize(210, 28)
+    sb:SetHeight(28)
     sb:SetPoint("RIGHT", ahToggle, "LEFT", -8, 0)
+    sb:SetPoint("LEFT", best, "RIGHT", 10, 0)
     W.Skin(sb, 0.6, 0.15, 0.03, 0.025, 0.02)
     local glass = sb:CreateTexture(nil, "ARTWORK")
     glass:SetSize(14, 14)
@@ -1343,8 +1343,9 @@ local function BuildList(list)
     sb:SetScript("OnMouseDown", function() searchBox:SetFocus() end)
 
     warnBar = CreateFrame("Frame", nil, list)
-    warnBar:SetPoint("LEFT", best, "RIGHT", 10, 0)
-    warnBar:SetPoint("RIGHT", sb, "LEFT", -10, 0)
+    -- warnings on the status line, right of the scan age and counts
+    warnBar:SetPoint("LEFT", status, "RIGHT", 16, 0)
+    warnBar:SetPoint("RIGHT", list, "RIGHT", -4, 0)
     warnBar:SetHeight(22)
     warnBar:SetClipsChildren(true)
     warnBar.none = W.Text(warnBar, 11, 0.45)
