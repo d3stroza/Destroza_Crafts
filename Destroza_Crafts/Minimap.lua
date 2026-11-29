@@ -6,7 +6,7 @@
 local _, ns = ...
 
 local NAME = "Destroza_Crafts"
-local ICON = "Interface\\Icons\\INV_Misc_Coin_04"
+local ICON = "Interface\\AddOns\\Destroza_Crafts\\media\\icon"
 
 local function OnClick(_, button)
     if button == "RightButton" and IsShiftKeyDown() then

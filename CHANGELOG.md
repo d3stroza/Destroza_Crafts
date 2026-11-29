@@ -1,5 +1,8 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.5
+- New green addon icon (minimap button and AddOn list).
+
 ## v1.11.4
 - Performance: Transmutes only listens to your own spell casts, not to every player's (noticeable in battlegrounds and raids).
 
