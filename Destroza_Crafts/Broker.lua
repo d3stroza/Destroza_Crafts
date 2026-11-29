@@ -1311,7 +1311,7 @@ local function PaintAdd()
     local entry = db().items[id]
     a.already:SetText(entry and ("|cffffd200Already on your %s - this adds to it.|r"):format(
         entry.kind == "invest" and "investments" or "watchlist") or "")
-    a.invCheck:Update(); a.watchCheck:Update()
+    a.kindSeg:Update()
 
     for _, w in ipairs(a.investOnly) do w:SetShown(invest) end
     a.targetLabel:SetText(invest and "Alert when it sells for (each, after cut)" or "Alert when it costs less than (each)")
@@ -1446,14 +1446,15 @@ local function BuildAddPanel()
     -- Investment or watchlist
     local kindHead = W.Section(a, "Add as")
     kindHead:SetPoint("TOPLEFT", 12, -58)
-    a.invCheck = W.Check(a, "Investment", function() return a.kind == "invest" end,
-        function() a.kind = "invest"; PaintAdd() end, "Stock you hold to sell later.")
-    a.invCheck:SetPoint("TOPLEFT", 12, -74)
-    a.invCheck:SetWidth(110)
-    a.watchCheck = W.Check(a, "Watchlist", function() return a.kind == "watch" end,
-        function() a.kind = "watch"; PaintAdd() end, "An item you want to buy. Once you buy it on the AH it becomes an investment.")
-    a.watchCheck:SetPoint("LEFT", a.invCheck, "RIGHT", 10, 0)
-    a.watchCheck:SetWidth(110)
+    a.kindSeg = W.Segment(a, {
+        { text = "Investment", get = function() return a.kind == "invest" end,
+          set = function() a.kind = "invest"; PaintAdd() end, tip = "Stock you hold to sell later." },
+        { text = "Watchlist", get = function() return a.kind == "watch" end,
+          set = function() a.kind = "watch"; PaintAdd() end,
+          tip = "An item you want to buy. Once you buy it on the AH it becomes an investment." },
+    }, 20)
+    a.kindSeg:SetPoint("TOPLEFT", 12, -74)
+    a.kindSeg:SetWidth(230)
 
     local function Label(text)
         local fs = W.Text(a, 10, 0.7)
@@ -1806,16 +1807,19 @@ local function BuildSidebar(side)
     y = y - 28
 
     Head("Show")
-    Place(W.Check(side, "Investments", function() return db().view ~= "watch" end,
-        function() db().view = "invest"; offset = 0; Paint() end), 19)
-    Place(W.Check(side, "Watchlist", function() return db().view == "watch" end,
-        function() db().view = "watch"; offset = 0; Paint() end), 19)
+    y = y - 2
+    Place(W.Segment(side, {
+        { text = "Investments", get = function() return db().view ~= "watch" end,
+          set = function() db().view = "invest"; offset = 0; Paint() end },
+        { text = "Watchlist", get = function() return db().view == "watch" end,
+          set = function() db().view = "watch"; offset = 0; Paint() end },
+    }, 22), 26)
 
     Head("Alerts")
     Place(W.Check(side, "Message in chat", function() return db().chatAlerts end,
-        function(v) db().chatAlerts = v end, "When a new AH scan reaches a target or buy price."), 19)
+        function(v) db().chatAlerts = v end, "When a new AH scan reaches a target or buy price."), W.CHECK_ROW)
     Place(W.Check(side, "Play a sound", function() return db().sound end,
-        function(v) db().sound = v end), 19)
+        function(v) db().sound = v end), W.CHECK_ROW)
 
     Head("Broker characters")
     local chars = CreateFrame("Frame", nil, side)
@@ -1847,7 +1851,7 @@ local function BuildSidebar(side)
             if not chk.free then
                 local c = e.c
                 chk.free = W.Text(chk, 11, 1)
-                chk.free:SetPoint("RIGHT", chk, "RIGHT", 0, 0)
+                chk.free:SetPoint("RIGHT", chk.switch or chk, chk.switch and "LEFT" or "RIGHT", chk.switch and -6 or 0, 0)
                 chk.free:SetJustifyH("RIGHT")
                 chk:HookScript("OnEnter", function()
                     if not c.broker then return end
@@ -1876,7 +1880,7 @@ local function BuildSidebar(side)
             chk:SetPoint("RIGHT", chars, "RIGHT", 0, 0)
             chk:Update()
             chk:Show()
-            cy = cy + 19
+            cy = cy + W.CHECK_ROW
         end
         local any = B.AnyBrokerChar()
         chars.none:ClearAllPoints()

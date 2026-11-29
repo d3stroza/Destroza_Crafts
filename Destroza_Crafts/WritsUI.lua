@@ -556,14 +556,17 @@ local function BuildSidebar(side)
         y = y - 16
     end
     local function Check(label, key, tip)
-        Place(W.Check(side, label, function() return db()[key] end, function(v) db()[key] = v end, tip), 19)
+        Place(W.Check(side, label, function() return db()[key] end, function(v) db()[key] = v end, tip), W.CHECK_ROW)
     end
 
     Head("Goal")
-    Place(W.Check(side, "Reputation (Writs)", function() return db().goal ~= "favor" end,
-        function() db().goal = "rep"; WR.Plan() end), 19)
-    Place(W.Check(side, "Merchant's Favor (Crates)", function() return db().goal == "favor" end,
-        function() db().goal = "favor"; WR.Plan() end), 19)
+    y = y - 2
+    Place(W.Segment(side, {
+        { text = "Reputation", get = function() return db().goal ~= "favor" end,
+          set = function() db().goal = "rep"; WR.Plan() end, tip = "Plan for reputation: turn in Writs." },
+        { text = "Merchant's Favor", get = function() return db().goal == "favor" end,
+          set = function() db().goal = "favor"; WR.Plan() end, tip = "Plan for Merchant's Favor: turn in Crates." },
+    }, 22), 26)
 
     Head("Target")
     local box = CreateFrame("EditBox", nil, side)

@@ -398,7 +398,7 @@ function M.Build(page, main, height)
         function() return ns.db.su.bagLimit end,
         function(v) ns.db.su.bagLimit = v end,
         "Add the route step by step, only as far as reagents and results fit in your free bag slots.")
-    bags:SetPoint("TOPLEFT", 12, -58)
+    bags:SetPoint("TOPLEFT", 12, -61)
     bags:SetPoint("RIGHT", drawer, "RIGHT", -12, 0)
     drawer.checks = { own, bags }
 

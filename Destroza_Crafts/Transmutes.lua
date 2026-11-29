@@ -559,14 +559,14 @@ local function BuildSidebar(side)
     end
     local function Check(label, key, tip)
         Place(W.Check(side, label, function() return db()[key] end,
-            function(v) db()[key] = v; QueueRefresh() end, tip), 19)
+            function(v) db()[key] = v; QueueRefresh() end, tip), W.CHECK_ROW)
     end
 
     Head("Professions")
     for _, id in ipairs({ ALCHEMY, TAILORING, LEATHERWORKING }) do
         local p = ns.PROF_BY_ID[id]
         Place(W.Check(side, p and p.name or tostring(id), function() return db().profs[id] end,
-            function(v) db().profs[id] = v; QueueRefresh() end), 19)
+            function(v) db().profs[id] = v; QueueRefresh() end), W.CHECK_ROW)
     end
 
     Head("Show")

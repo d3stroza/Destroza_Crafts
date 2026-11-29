@@ -1,5 +1,21 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.1
+- Warning chips above the list: when they don't fit next to the search bar, a single chip ends in "..." and several chips show only their "!" - hover for the full text.
+
+## v1.10.0
+- Professions: with "Show all professions" on, clicking a single profession now switches to showing only that one.
+- Professions: every profession switch has its icon.
+- Switches in the pill style of EllesmereUI.
+- Options that have no effect right now are greyed out and their tooltip says why (e.g. "Count all my characters", "Buy reagents on the AH", "AH sale: min listings").
+- Tooltips added for options that had none.
+- AH scan age is shown as a coloured badge: green under 1 h, yellow up to the warning age, red after it.
+- Crafts checked live get a small blue tick in front of their numbers.
+- Empty list: clearer hints (no AH scan yet, search, Naowh not loaded) and a "Reset filters" button when the filters hide everything.
+
+## v1.8.1 - v1.9.6
+- Changes between these versions were made locally and are not listed here (Broker, Writs, Transmutes and Vendor Crafts improvements).
+
 ## v1.8.0
 - Renamed: **Destroza_VendorCrafts** is now **Destroza_Crafts** – the addon has long done more than vendor crafts.
 - First version on GitHub (install and update via WowUp).

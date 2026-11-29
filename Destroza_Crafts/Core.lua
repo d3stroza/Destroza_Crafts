@@ -28,6 +28,8 @@ local DEFAULTS = {
     hideLoss = true,         -- hide crafts that lose money
     hideUnpriced = true,     -- hide crafts with a reagent that has no price
     useAH = true,            -- reagents may come from the auction house
+    sellAH = false,          -- results may be sold on the auction house (after the 5% cut) when that pays more
+    sellMinListed = 1,       -- the result's AH price counts only with this many listings
     minProfit = 0,           -- copper
     minROI = 0,              -- percent
     minListed = 5,           -- auction listings a reagent needs
@@ -110,6 +112,7 @@ local DEFAULTS = {
         overrides = {},      -- [profID] = { { from, to, spell }, ... } your chosen alternatives
     },
 }
+ns.DEFAULTS = DEFAULTS
 
 local function CopyDefaults(src, dst)
     for k, v in pairs(src) do
@@ -343,7 +346,7 @@ f:SetScript("OnEvent", function(_, event, name)
         DestrozaProfiles.Init({
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "skillOnly", "vendorOnly",
-                "hideLoss", "hideUnpriced", "useAH", "minProfit", "minROI", "minListed", "scanWarnHours",
+                "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
                 "planMinutes", "cookExtra", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "broker", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",

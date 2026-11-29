@@ -125,3 +125,17 @@ function ns.InitMinimap()
     if not TryLibDBIcon() then own = MakeOwnButton() end
     ns.UpdateMinimapButton()
 end
+
+-- Chat shortcut: /dcrafts opens the window (like a left-click on the minimap
+-- button); /dcrafts tracker = Skill-Up mini tracker, /dcrafts writs = writ route.
+SLASH_DESTROZACRAFTS1 = "/dcrafts"
+SlashCmdList.DESTROZACRAFTS = function(msg)
+    msg = strtrim((msg or ""):lower())
+    if msg == "tracker" then
+        if ns.SUTracker then ns.SUTracker.Toggle() end
+    elseif msg == "writs" then
+        if ns.WritRoute then ns.WritRoute.Toggle() end
+    else
+        ns.Toggle()
+    end
+end

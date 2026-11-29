@@ -26,8 +26,8 @@ local COL_TIPS = {
     name = "The crafted item. A green tick: this character knows the recipe.",
     skill = "Skill the recipe needs. Red: above your current skill.",
     cost = "Reagents at the cheaper of merchant price and the last auction scan.",
-    sale = "What the result sells to a vendor for (x how many one craft makes).",
-    profit = "Vendor sale minus reagent cost, per craft.",
+    sale = "What the result sells for (x how many one craft makes): vendor price, or with Sell results on the AH the auction price after the 5% cut when that pays more.",
+    profit = "Sale minus reagent cost, per craft. An orange AH in front: the result is counted as sold on the auction house.",
     roi = "Profit as a percentage of the reagent cost.",
     cast = "Time per craft: the recipe's cast time only.",
     gph = "Profit per hour if you only cast this recipe (cast time only).",
@@ -65,6 +65,8 @@ end
 
 local frame, rows, headers, status, scroll, emptyText, loader, best, warnBar, colTint
 local warnChips = {}
+local searchBox, ahToggle
+local searchText = ""          -- lower-case filter typed into the search bar (not saved)
 local offset = 0
 local widgets = {}
 
@@ -80,11 +82,19 @@ local function ScanLine()
     else
         local h = age / 3600
         local txt = h < 1 and (math.max(1, math.floor(age / 60)) .. " min") or (math.floor(h) .. " h")
-        scan = age > warn and ("|cffff5050AH scan " .. txt .. " old - rescan for current prices.|r")
-            or ("|cffbbbbbbAH scan " .. txt .. " old|r")
+        -- scan age as a coloured badge: green < 1 h, yellow until the warning age, red past it
+        local col, rgb
+        if age > warn then col, rgb = "ff5050", "255:80:80"
+        elseif age >= 3600 then col, rgb = "ffd200", "255:210:0"
+        else col, rgb = "40ff40", "64:255:64" end
+        scan = ("|TInterface\\Buttons\\WHITE8X8:8:8:0:0:8:8:0:8:0:8:%s|t |cff%sAH scan %s old|r"):format(rgb, col, txt)
+        if age > warn then scan = scan .. " |cffff5050- rescan for current prices|r" end
     end
     local st = ns.stats
     local extra = ""
+    if searchText ~= "" then
+        extra = ("   |cffffd200%d match \"%s\"|r"):format(st.matched or 0, searchBox and searchBox:GetText() or searchText)
+    end
     return ("%s   |cffffffff%d|r crafts shown of %d recipes   |cffbbbbbb%d free bag slots|r%s")
         :format(scan, st.shown, st.scanned, ns.FreeBagSlots(), extra)
 end
@@ -98,6 +108,8 @@ local lastPending, lastProgressAt = 0, 0
 -- median) and no live check yet: shown with an orange "?".
 local SUSPECT_MARK = "|cffff9933?|r "
 local function Suspect(row) return row and row.suspect and not ns.LiveOf(row) end
+-- checked live: a small blue tick before the numbers
+local LIVE_MARK = "|T" .. READY_ICON .. ":12:12:0:0:64:64:0:64:0:64:102:204:255|t "
 
 local function FullBags(row)
     local lv = ns.LiveOf(row)
@@ -183,6 +195,15 @@ local function PaintTop()
     if ns.PaintLiveBtn then ns.PaintLiveBtn() end
     local list = TopWarnings()
     local x = 0
+    -- the bar is narrow: chips that don't fit with their text shrink - one chip
+    -- gets "..." at the end, several show only their "!" (hover for the text)
+    local avail = warnBar:GetWidth() or 0
+    local need = 0
+    for _, w in ipairs(list) do
+        warnBar.measure:SetText(w.text)
+        need = need + warnBar.measure:GetStringWidth() + 26 + 6
+    end
+    local compact = avail > 0 and need - 6 > avail
     for i, w in ipairs(list) do
         local chip = warnChips[i]
         if not chip then
@@ -214,7 +235,18 @@ local function PaintTop()
         chip.text:SetTextColor(c[1], c[2], c[3], 1)
         chip.tint:SetColorTexture(c[1], c[2], c[3], 0.08)
         W.SetBorder(chip, c[1], c[2], c[3], 0.45)
-        chip:SetWidth(chip.text:GetStringWidth() + 26)
+        chip.text:SetWidth(0)
+        if compact and #list == 1 then
+            chip.text:SetShown(true)
+            chip.text:SetWidth(math.max(10, avail - 26))
+            chip:SetWidth(avail)
+        elseif compact then
+            chip.text:SetShown(false)
+            chip:SetWidth(22)
+        else
+            chip.text:SetShown(true)
+            chip:SetWidth(chip.text:GetStringWidth() + 26)
+        end
         chip:ClearAllPoints()
         chip:SetPoint("LEFT", warnBar, "LEFT", x, 0)
         x = x + chip:GetWidth() + 6
@@ -222,6 +254,7 @@ local function PaintTop()
     end
     for i = #list + 1, #warnChips do warnChips[i]:Hide() end
     warnBar.none:SetShown(#list == 0)
+    if ns.PaintAHToggle then ns.PaintAHToggle() end
 end
 
 -- While item data is still loading: a progress bar instead of a half-built list.
@@ -240,6 +273,26 @@ local function ShowLoader(pendingNow)
     if pendingNow ~= lastPending then lastPending, lastProgressAt = pendingNow, GetTime() end
 end
 
+-- The rows the list shows: ns.results, narrowed by the search bar. Every word
+-- typed must appear in the item name (or the profession). The top pick,
+-- warnings and Check live keep using the full ns.results.
+local function VisibleList()
+    local all = ns.results or {}
+    if searchText == "" then return all end
+    local words = {}
+    for w in searchText:gmatch("%S+") do words[#words + 1] = w end
+    local out = {}
+    for _, row in ipairs(all) do
+        local hay = ((row.name or "") .. " " .. (row.prof and (row.prof.name or row.prof.short) or "")):lower()
+        local ok = true
+        for _, w in ipairs(words) do
+            if not hay:find(w, 1, true) then ok = false; break end
+        end
+        if ok then out[#out + 1] = row end
+    end
+    return out
+end
+
 local function Paint()
     if not frame then return end
     if ns.stats.pending > 0 then
@@ -252,7 +305,8 @@ local function Paint()
     end
     loader:Hide()
     lastPending, lastProgressAt = 0, 0
-    local list = ns.results
+    local list = VisibleList()
+    ns.stats.matched = #list
     local maxOff = math.max(0, #list - #rows)
     offset = math.max(0, math.min(offset, maxOff))
     scroll.busy = true
@@ -285,8 +339,9 @@ local function Paint()
             c.skill:SetText(row.skill)
             if not have or have < row.skill then c.skill:SetTextColor(1, 0.35, 0.35) else c.skill:SetTextColor(1, 1, 1) end
             local tint = row.isLive and "66ccff" or nil   -- live numbers in blue
-            local mark = Suspect(row) and SUSPECT_MARK or ""
-            c.profit:SetText(row.missing and "|cffff5050?|r" or row.profit and (mark .. ns.Money(row.profit, true, tint)) or "|cff777777-|r")
+            local mark = Suspect(row) and SUSPECT_MARK or (row.isLive and LIVE_MARK or "")
+            local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or ""
+            c.profit:SetText(row.missing and "|cffff5050?|r" or row.profit and (mark .. ahTag .. ns.Money(row.profit, true, tint)) or "|cff777777-|r")
             if row.bagProfit then
                 c.bags:SetText(mark .. ("|cffbbbbbb%dx|r "):format(row.bagCrafts or 0) .. ns.Money(math.floor(row.bagProfit + 0.5), nil, tint))
             else
@@ -334,15 +389,24 @@ local function Paint()
     end
     status:SetText(ScanLine())
     PaintTop()
+    local resetShown = false
     if not ns.NaowhReady() then
-        emptyText:SetText("Naowh Forever: Professions is not loaded.")
+        emptyText:SetText("Naowh Forever: Professions is not loaded.\n|cffbbbbbbEnable it in the AddOns list and /reload.|r")
+        emptyText:Show()
+    elseif #list == 0 and not ns.ScanAge() then
+        emptyText:SetText("No AH scan yet.\n|cffbbbbbbOpen the Auction House and run Naowh's scan - the list fills in by itself.|r")
+        emptyText:Show()
+    elseif #list == 0 and searchText ~= "" then
+        emptyText:SetText("No craft matches your search.\n|cffbbbbbbClear the search bar to see all crafts again.|r")
         emptyText:Show()
     elseif #list == 0 then
         emptyText:SetText("No craft passes the filters.")
         emptyText:Show()
+        resetShown = true
     else
         emptyText:Hide()
     end
+    if emptyText.reset then emptyText.reset:SetShown(resetShown) end
 end
 
 -- Called while items load (Calc.lua). Done: build the list once.
@@ -481,9 +545,24 @@ local function RowTooltip(line)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine("Reagent cost", ns.Money(row.cost), 1, 1, 1, 1, 1, 1)
-    local saleLabel = "Vendor sale" .. (row.made > 1 and (" (x" .. row.made .. ")") or "")
-    if row.bonus > 0 then saleLabel = saleLabel .. (" |cffbbbbbb+%d%% Master Chef|r"):format(ns.db.cookExtra) end
-    GameTooltip:AddDoubleLine(saleLabel, ns.Money(row.sale), 1, 1, 1, 1, 1, 1)
+    local mult = (row.made > 1 and (" (x" .. row.made .. ")") or "")
+    if row.bonus > 0 then mult = mult .. (" |cffbbbbbb+%d%% Master Chef|r"):format(ns.db.cookExtra) end
+    local isAH = row.saleFrom == "ah"
+    if row.vendorSale then
+        local v = isAH and 0.6 or 1
+        GameTooltip:AddDoubleLine("Vendor sale" .. mult, ns.Money(row.vendorSale), v, v, v, v, v, v)
+    end
+    if row.ahSale then
+        local v = isAH and 1 or 0.6
+        GameTooltip:AddDoubleLine("AH sale after 5% cut" .. (row.vendorSale and "" or mult)
+            .. (" |cffbbbbbb(%s each, %s listed)|r"):format(ns.Money(row.ahEach), tostring(row.ahListed or "?")),
+            ns.Money(row.ahSale), v, v, v, v, v, v)
+    elseif ns.db.sellAH and row.ahListed then
+        GameTooltip:AddDoubleLine("AH sale", ("only %d listed - not counted"):format(row.ahListed), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
+    end
+    if isAH then
+        GameTooltip:AddLine("Counted as sold on the AH - selling takes time, and many at once push the price down.", 1, 0.6, 0.2, true)
+    end
     GameTooltip:AddDoubleLine("Profit per craft", row.profit and ns.Money(row.profit, true) or "-", 1, 1, 1, 1, 1, 1)
     if row.cast then
         GameTooltip:AddDoubleLine("Time per craft", ("%.1f sec (cast time)"):format(row.cast), 1, 1, 1, 1, 1, 1)
@@ -649,9 +728,28 @@ end
 -------------------------------------------------------------------------------
 -- Build
 -------------------------------------------------------------------------------
+-- Settings change: store, recalc, and repaint the sidebar (greyed-out options).
 local function Setting(key)
-    return function() return ns.db[key] end, function(v) ns.db[key] = v; ns.QueueRefresh() end
+    return function() return ns.db[key] end, function(v)
+        ns.db[key] = v
+        ns.QueueRefresh()
+        W.UpdateAll(widgets)
+    end
 end
+
+-- Profession icons for the sidebar switches
+local PROF_ICONS = {
+    [171] = "Interface\\Icons\\Trade_Alchemy",
+    [164] = "Interface\\Icons\\Trade_BlackSmithing",
+    [185] = "Interface\\Icons\\INV_Misc_Food_15",
+    [333] = "Interface\\Icons\\Trade_Engraving",
+    [202] = "Interface\\Icons\\Trade_Engineering",
+    [129] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+    [165] = "Interface\\Icons\\INV_Misc_ArmorKit_17",
+    [186] = "Interface\\Icons\\Trade_Mining",
+    [197] = "Interface\\Icons\\Trade_Tailoring",
+}
+ns.PROF_ICONS = PROF_ICONS
 
 local function BuildSidebar(side)
     local y = -4
@@ -669,12 +767,16 @@ local function BuildSidebar(side)
     end
     local function Check(label, key, tip)
         local get, set = Setting(key)
-        Place(W.Check(side, label, get, set, tip), 19)
+        local w = W.Check(side, label, get, set, tip)
+        Place(w, W.CHECK_ROW)
+        return w
     end
     local function Slider(label, key, minV, maxV, step, fmt, tip, icon, edit)
         local get, set = Setting(key)
         y = y - 2
-        Place(W.Slider(side, label, minV, maxV, step, get, set, fmt, tip, icon, edit), 34)
+        local w = W.Slider(side, label, minV, maxV, step, get, set, fmt, tip, icon, edit)
+        Place(w, 34)
+        return w
     end
     -- Legacy talent icons, read from their spells (fallbacks if the client has none)
     local function SpellIcon(spellID, fallback)
@@ -683,23 +785,43 @@ local function BuildSidebar(side)
     end
 
     Head("Professions")
-    Check("Show all professions", "showAllProfs", "On: every profession, whatever is ticked below. Your selection stays saved.")
+    Check("Show all professions", "showAllProfs", "On: every profession is shown. Click a single profession below to show only that one.")
     for _, p in ipairs(ns.PROFESSIONS) do
         Place(W.Check(side, p.name,
-            function() return ns.cdb.profs[p.id] and true or false end,
-            function(v) ns.cdb.profs[p.id] = v or nil; ns.QueueRefresh() end), 19)
+            -- with Show all professions on, every profession counts as on
+            function() return ns.db.showAllProfs or (ns.cdb.profs[p.id] and true or false) end,
+            function(v)
+                if ns.db.showAllProfs then
+                    -- leaving "all": keep only the one that was clicked
+                    ns.db.showAllProfs = false
+                    wipe(ns.cdb.profs)
+                    ns.cdb.profs[p.id] = true
+                else
+                    ns.cdb.profs[p.id] = v or nil
+                end
+                ns.QueueRefresh()
+                W.UpdateAll(widgets)
+            end,
+            "Show crafts of this profession. With Show all professions on: a click shows only this one.",
+            PROF_ICONS[p.id]), W.CHECK_ROW)
     end
 
     Head("Characters")
     Check("Count all my characters", "countAlts",
         "Learned recipes only / Only what my skill allows: any of your characters counts, not just this one. A character is known after it logged in once with this addon.")
+        :SetActiveWhen(function() return ns.db.learnedOnly or ns.db.skillOnly end,
+            "Inactive: only matters with Learned recipes only or Only what my skill allows.")
 
     Head("Recipes")
     Check("Learned recipes only", "learnedOnly", "Off: every recipe in Naowh's database, learned or not. With Count all my characters: learned by any of them.")
     Check("Only what my skill allows", "skillOnly", "Hide recipes that need more skill than you have.")
     Check("Merchant reagents only", "vendorOnly", "Only crafts whose reagents all come from a merchant: no risk, any amount.")
     Check("Buy reagents on the AH", "useAH", "Off: only merchant prices count; reagents without one show as unpriced.")
-    Check("Hide unprofitable crafts", "hideLoss")
+        :SetActiveWhen(function() return not ns.db.vendorOnly end,
+            "Inactive: Merchant reagents only is on, so no reagent comes from the AH.")
+    Check("Sell results on the AH", "sellAH", "Also compare the result's auction price (after the 5% cut) with its vendor price and count whichever pays more. Rows sold on the AH show an orange AH before the profit.")
+    ns.sellAHCheck = widgets[#widgets]
+    Check("Hide unprofitable crafts", "hideLoss", "Hide crafts whose sale pays less than the reagents cost.")
     Check("Hide crafts without a price", "hideUnpriced", "A reagent with no merchant price and no auction price, or a result whose vendor price has not loaded.")
 
     Slider("Crafting time", "planMinutes", 15, 180, 15, function(v) return v .. " min" end,
@@ -729,8 +851,10 @@ local function BuildSidebar(side)
         y = y - 16
     end
     AdvHead("Thresholds")
-    Slider("Min profit per craft", "minProfit", 0, 100000, 500, function(v) return ns.Money(v) end, nil, nil, W.EditMoney)
-    Slider("Min ROI", "minROI", 0, 300, 5, function(v) return v .. "%" end)
+    Slider("Min profit per craft", "minProfit", 0, 100000, 500, function(v) return ns.Money(v) end,
+        "Hide crafts that earn less than this per craft. 0 = no limit.", nil, W.EditMoney)
+    Slider("Min ROI", "minROI", 0, 300, 5, function(v) return v .. "%" end,
+        "Hide crafts whose profit is less than this percentage of the reagent cost. 0% = no limit.")
     Slider("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
         "Your chance for an extra result on cooking recipes from the Legacy talent Master Chef (10% per rank, 50% at rank 5). Cooking crafts count with the average extra: 10% = 1.1 results per craft.",
         SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), W.EditRank(10))
@@ -740,8 +864,12 @@ local function BuildSidebar(side)
     Slider("Faction discount", "factionDiscount", 0, 10, 10, function(v) return v > 0 and "Honored  (10%)" or "none" end,
         "Reputation discount at the merchant you buy reagents from: Honored with that merchant's faction = 10%.",
         "Interface\\Icons\\INV_Misc_Note_02")
+    Slider("AH sale: min listings", "sellMinListed", 0, 50, 1, function(v) return v .. " listed" end,
+        "Sell results on the AH: the result's auction price only counts when your newest scan saw at least this many listings of it.")
+        :SetActiveWhen(function() return ns.db.sellAH end, "Inactive: only matters with Sell results on the AH.")
     AdvHead("Other")
-    Slider("Warn if AH scan is older", "scanWarnHours", 1, 72, 1, function(v) return v .. " h" end)
+    Slider("Warn if AH scan is older", "scanWarnHours", 1, 72, 1, function(v) return v .. " h" end,
+        "The scan age at the bottom turns yellow when the scan is older than 1 h and red past this age.")
 
     AdvHead("On click")
     Check("Add to Craft Queue", "addToQueue",
@@ -1125,13 +1253,106 @@ local function BuildList(list)
     best:SetScript("OnEnter", function(self) self.data = self.row; if self.row then RowTooltip(self) end end)
     best:SetScript("OnLeave", GameTooltip_Hide)
 
+    -------------------------------------------------------------------------
+    -- AH sale toggle (same setting as "Sell results on the AH")
+    -------------------------------------------------------------------------
+    ahToggle = W.Button(list, "Sell on AH", 124, 28, function()
+        ns.db.sellAH = not ns.db.sellAH
+        if ns.sellAHCheck then ns.sellAHCheck:Update() end
+        ns.PaintAHToggle()
+        ns.QueueRefresh("sell on AH")
+    end)
+    ahToggle:SetPoint("RIGHT", liveBtn, "LEFT", -10, 0)
+    Big(ahToggle)
+    ahToggle.tint = ahToggle:CreateTexture(nil, "BACKGROUND", nil, 1)
+    ahToggle.tint:SetAllPoints()
+    ns.PaintAHToggle = function()
+        local on = ns.db.sellAH and true or false
+        local r, g, b = W.Accent()
+        ahToggle.text:SetText(on and "AH sale: |cff50e050ON|r" or "AH sale: |cff999999OFF|r")
+        ahToggle.tint:SetColorTexture(r, g, b, on and 0.14 or 0)
+        if not ahToggle:IsMouseOver() then
+            if on then W.SetBorder(ahToggle, r, g, b, 0.6) else W.SetBorder(ahToggle, 1, 1, 1, 0.15) end
+        end
+    end
+    ahToggle:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Sell results on the AH", 1, 1, 1)
+        GameTooltip:AddLine("On: a result's auction price (after the 5% cut) counts when it pays more than the vendor price. Rows sold on the AH show an orange AH before the profit.", 0.85, 0.85, 0.85, true)
+        GameTooltip:AddLine("Off: results are priced at the vendor only.", 0.85, 0.85, 0.85, true)
+        GameTooltip:AddLine("Same setting as the checkbox in the sidebar.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    ahToggle:HookScript("OnLeave", function() GameTooltip:Hide(); ns.PaintAHToggle() end)
+
+    -------------------------------------------------------------------------
+    -- Search bar: filters the rows by item name (or profession)
+    -------------------------------------------------------------------------
+    local sb = CreateFrame("Frame", nil, list)
+    sb:SetSize(210, 28)
+    sb:SetPoint("RIGHT", ahToggle, "LEFT", -8, 0)
+    W.Skin(sb, 0.6, 0.15, 0.03, 0.025, 0.02)
+    local glass = sb:CreateTexture(nil, "ARTWORK")
+    glass:SetSize(14, 14)
+    glass:SetPoint("LEFT", 8, 0)
+    glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+    glass:SetVertexColor(1, 1, 1, 0.6)
+    searchBox = CreateFrame("EditBox", nil, sb)
+    searchBox:SetPoint("TOPLEFT", glass, "TOPRIGHT", 4, 7)
+    searchBox:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -22, 0)
+    searchBox:SetAutoFocus(false)
+    searchBox:SetFont(W.FontPath(), 12, "")
+    searchBox:SetTextColor(1, 1, 1, 1)
+    searchBox:SetMaxLetters(40)
+    local hint = W.Text(sb, 12, 0.35)
+    hint:SetPoint("LEFT", searchBox, "LEFT", 0, 0)
+    hint:SetText("Search crafts...")
+    local clear = CreateFrame("Button", nil, sb)
+    clear:SetSize(18, 18)
+    clear:SetPoint("RIGHT", -4, 0)
+    clear.text = W.Text(clear, 13, 0.6)
+    clear.text:SetPoint("CENTER")
+    clear.text:SetText("x")
+    clear:Hide()
+    local function Apply()
+        local t = (searchBox:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        hint:SetShown(searchBox:GetText() == "" and not searchBox:HasFocus())
+        clear:SetShown(searchBox:GetText() ~= "")
+        if t == searchText then return end
+        searchText = t
+        offset = 0
+        Paint()
+    end
+    searchBox:SetScript("OnTextChanged", Apply)
+    searchBox:SetScript("OnEditFocusGained", function()
+        hint:Hide()
+        local r, g, b = W.Accent(); W.SetBorder(sb, r, g, b, 0.9)
+    end)
+    searchBox:SetScript("OnEditFocusLost", function()
+        W.SetBorder(sb, 1, 1, 1, 0.15)
+        hint:SetShown(searchBox:GetText() == "")
+    end)
+    searchBox:SetScript("OnEscapePressed", function(self)
+        if self:GetText() ~= "" then self:SetText("") else self:ClearFocus() end
+    end)
+    searchBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    clear:SetScript("OnClick", function() searchBox:SetText(""); searchBox:ClearFocus() end)
+    clear:SetScript("OnEnter", function() clear.text:SetTextColor(1, 1, 1, 1) end)
+    clear:SetScript("OnLeave", function() clear.text:SetTextColor(1, 1, 1, 0.6) end)
+    sb:EnableMouse(true)
+    sb:SetScript("OnMouseDown", function() searchBox:SetFocus() end)
+
     warnBar = CreateFrame("Frame", nil, list)
     warnBar:SetPoint("LEFT", best, "RIGHT", 10, 0)
-    warnBar:SetPoint("RIGHT", liveBtn, "LEFT", -10, 0)
+    warnBar:SetPoint("RIGHT", sb, "LEFT", -10, 0)
     warnBar:SetHeight(22)
+    warnBar:SetClipsChildren(true)
     warnBar.none = W.Text(warnBar, 11, 0.45)
     warnBar.none:SetPoint("LEFT", 4, 0)
     warnBar.none:SetText("|cff50e050OK|r  No warnings.")
+    warnBar.measure = W.Text(warnBar, 11, 0)
+    warnBar.measure:Hide()
+    warnBar:SetScript("OnSizeChanged", function() if frame and frame:IsShown() then PaintTop() end end)
 
     -- Column headers (click to sort)
     headers = {}
@@ -1286,6 +1507,20 @@ local function BuildList(list)
     emptyText = W.Text(body, 13, W.DIM_A)
     emptyText:SetPoint("CENTER")
     emptyText:SetJustifyH("CENTER")
+    emptyText:SetWordWrap(true)
+    -- "No craft passes the filters": one click back to the default filters
+    emptyText.reset = W.Button(body, "Reset filters", 130, 24, function()
+        local D = ns.DEFAULTS or {}
+        for _, k in ipairs({ "learnedOnly", "skillOnly", "vendorOnly", "hideLoss", "hideUnpriced",
+            "useAH", "minProfit", "minROI" }) do
+            if D[k] ~= nil then ns.db[k] = D[k] end
+        end
+        ns.db.showAllProfs = true
+        W.UpdateAll(widgets)
+        ns.QueueRefresh("reset filters")
+    end, "Back to the default filters, with every profession shown. Thresholds and Legacy talents stay as they are, except Min profit and Min ROI.")
+    emptyText.reset:SetPoint("TOP", emptyText, "BOTTOM", 0, -12)
+    emptyText.reset:Hide()
 
     loader = CreateFrame("Frame", nil, body)
     loader:SetSize(360, 60)

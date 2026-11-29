@@ -79,15 +79,43 @@ function W.Section(parent, text)
     return fs
 end
 
-local function Tip(owner, title, text)
-    if not text then return end
+-- Hover tooltip. `holder` (optional) is the widget whose inactive reason is shown.
+local function Tip(owner, title, text, holder)
+    holder = holder or owner
     owner:HookScript("OnEnter", function(self)
+        local reason = holder.inactive and holder.inactiveReason
+        if not text and not reason then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(title, 1, 1, 1)
-        GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true)
+        if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
+        if reason then GameTooltip:AddLine(reason, 1, 0.6, 0.2, true) end
         GameTooltip:Show()
     end)
     owner:HookScript("OnLeave", GameTooltip_Hide)
+end
+W.Tip = Tip
+
+-------------------------------------------------------------------------------
+-- Inactive options: w:SetActiveWhen(fn, reason). While fn() is false the
+-- option is greyed out, ignores clicks and its tooltip says why.
+-- w:Update() re-checks it; W.UpdateAll(list) repaints a whole page.
+-------------------------------------------------------------------------------
+W.INACTIVE_A = 0.35
+local function ApplyActive(w)
+    local on = true
+    if w.activeFn then on = w.activeFn() and true or false end
+    w.inactive = not on
+    w:SetAlpha(on and 1 or W.INACTIVE_A)
+    if w.OnActiveChanged then w:OnActiveChanged(on) end
+end
+W.ApplyActive = ApplyActive
+local function SetActiveWhen(w, fn, reason)
+    w.activeFn, w.inactiveReason = fn, reason
+    ApplyActive(w)
+    return w
+end
+function W.UpdateAll(list)
+    for _, w in ipairs(list) do if w.Update then w:Update() end end
 end
 
 -- Popups that open at the mouse and close on a click anywhere else.
@@ -133,40 +161,174 @@ function W.Button(parent, text, w, h, onClick, tip)
 end
 
 -------------------------------------------------------------------------------
--- Checkbox: square with accent fill, label clickable too
+-- Switch in the EllesmereUI style: label on the left, a pill on the right.
+-- On: accent-coloured track, knob right. Off: dark grey track, dim knob left.
+-- Same look and colours as EllesmereUI's toggles (track #444 at 65% off,
+-- accent at 75% on, knob white 50% / 100%, 75 ms slide); our own textures,
+-- so it looks the same without EllesmereUI. Keeps the W.Check API:
+-- W.Check(parent, label, get, set, tip) -> row with row:Update().
 -------------------------------------------------------------------------------
-function W.Check(parent, label, get, set, tip)
+local MEDIA = "Interface\\AddOns\\" .. (...) .. "\\media\\"
+W.CHECK_ROW = 24                 -- spacing of switch rows in the sidebars
+local TG = {
+    W = 40, H = 20, PAD = 2,
+    OFF = { 0.267, 0.267, 0.267, 0.65 },   -- track off
+    ON_A = 0.75,                           -- track on (colour = accent)
+    KNOB_OFF_A = 0.5, KNOB_ON_A = 1,
+    ANIM = 0.075,
+}
+local function lerp(a, b, t) return a + (b - a) * t end
+
+function W.Check(parent, label, get, set, tip, icon)
     local row = CreateFrame("Button", nil, parent)
-    row:SetHeight(18)
-    local box = CreateFrame("Frame", nil, row)
-    box:SetSize(14, 14)
-    box:SetPoint("LEFT", 0, 0)
-    W.Skin(box, 0.35, 0.25, 0, 0, 0)
-    local fill = box:CreateTexture(nil, "ARTWORK")
-    fill:SetPoint("TOPLEFT", 3, -3)
-    fill:SetPoint("BOTTOMRIGHT", -3, 3)
-    fill:SetTexture(WHITE8)
+    row:SetHeight(20)
+    row.SetActiveWhen = SetActiveWhen
+
+    local sw = CreateFrame("Frame", nil, row)
+    sw:SetSize(TG.W, TG.H)
+    sw:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    local track = sw:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetTexture(MEDIA .. "toggle-pill")
+    local knobD = TG.H - 2 * TG.PAD
+    local knob = sw:CreateTexture(nil, "ARTWORK")
+    knob:SetSize(knobD, knobD)
+    knob:SetTexture(MEDIA .. "toggle-knob")
+    local travel = TG.W - 2 * TG.PAD - knobD
+    row.switch = sw
+
     local text = W.Text(row, 11, 0.9)
-    text:SetPoint("LEFT", box, "RIGHT", 7, 0)
-    text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    if icon then
+        local tex = row:CreateTexture(nil, "ARTWORK")
+        tex:SetSize(16, 16)
+        tex:SetPoint("LEFT", row, "LEFT", 0, 0)
+        tex:SetTexture(icon)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.icon = tex
+        text:SetPoint("LEFT", tex, "RIGHT", 6, 0)
+    else
+        text:SetPoint("LEFT", row, "LEFT", 0, 0)
+    end
+    text:SetPoint("RIGHT", sw, "LEFT", -6, 0)
     text:SetText(label)
 
-    function row:Update()
-        local on = get()
+    local p = get() and 1 or 0          -- 0 = off, 1 = on (animated in between)
+    local target = p
+    local function Paint(t)
         local r, g, b = W.Accent()
-        fill:SetVertexColor(r, g, b, 1)
-        fill:SetShown(on and true or false)
-        W.SetBorder(box, on and r or 1, on and g or 1, on and b or 1, on and 0.8 or 0.25)
+        knob:ClearAllPoints()
+        knob:SetPoint("LEFT", sw, "LEFT", TG.PAD + math.floor(travel * t + 0.5), 0)
+        track:SetVertexColor(lerp(TG.OFF[1], r, t), lerp(TG.OFF[2], g, t), lerp(TG.OFF[3], b, t),
+            lerp(TG.OFF[4], TG.ON_A, t))
+        knob:SetVertexColor(1, 1, 1, lerp(TG.KNOB_OFF_A, TG.KNOB_ON_A, t))
+    end
+    local function Animate(self, elapsed)
+        local dir = target == 1 and 1 or -1
+        p = p + dir * elapsed / TG.ANIM
+        if (dir == 1 and p >= 1) or (dir == -1 and p <= 0) then
+            p = target
+            self:SetScript("OnUpdate", nil)
+        end
+        Paint(p)
+    end
+
+    -- Update(): show the stored value; slides when visible, snaps otherwise.
+    function row:Update()
+        ApplyActive(self)
+        target = get() and 1 or 0
+        if target == p then
+            sw:SetScript("OnUpdate", nil)
+            Paint(p)
+        elseif sw:IsVisible() then
+            sw:SetScript("OnUpdate", Animate)
+        else
+            p = target
+            sw:SetScript("OnUpdate", nil)
+            Paint(p)
+        end
     end
     row:SetScript("OnClick", function(self)
+        if self.inactive then return end
         set(not get())
         self:Update()
     end)
-    row:SetScript("OnEnter", function() text:SetTextColor(1, 1, 1, 1) end)
+    row:SetScript("OnEnter", function(self) if not self.inactive then text:SetTextColor(1, 1, 1, 1) end end)
     row:SetScript("OnLeave", function() text:SetTextColor(1, 1, 1, 0.9) end)
     Tip(row, label, tip)
-    row:Update()
+    Paint(p)
     return row
+end
+
+-------------------------------------------------------------------------------
+-- Segmented control: one of several choices, side by side. The active one in
+-- the accent colour. items = { { text, get = fn -> bool, set = fn, tip }, ... }
+-- Width comes from the anchors (or SetWidth); seg:Update() repaints.
+-------------------------------------------------------------------------------
+function W.Segment(parent, items, h)
+    local seg = CreateFrame("Frame", nil, parent)
+    seg:SetHeight(h or 22)
+    W.Skin(seg, 0.6, 0.15, 0.03, 0.025, 0.02)
+    seg.buttons = {}
+    for i, it in ipairs(items) do
+        local b = CreateFrame("Button", nil, seg)
+        b.fill = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+        b.fill:SetPoint("TOPLEFT", 1, -1)
+        b.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.text = W.Text(b, 11, 0.53)
+        b.text:SetPoint("LEFT", 4, 0)
+        b.text:SetPoint("RIGHT", -4, 0)
+        b.text:SetJustifyH("CENTER")
+        b.text:SetText(it.text)
+        if i > 1 then
+            b.div = b:CreateTexture(nil, "BORDER")
+            b.div:SetColorTexture(1, 1, 1, 0.12)
+            b.div:SetWidth(1)
+            b.div:SetPoint("TOPLEFT", 0, -1)
+            b.div:SetPoint("BOTTOMLEFT", 0, 1)
+        end
+        b:SetScript("OnClick", function()
+            it.set()
+            seg:Update()
+        end)
+        b:SetScript("OnEnter", function(self)
+            self.hover = true
+            seg:Update()
+            if it.tip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(it.text, 1, 1, 1)
+                GameTooltip:AddLine(it.tip, 0.85, 0.85, 0.85, true)
+                GameTooltip:Show()
+            end
+        end)
+        b:SetScript("OnLeave", function(self)
+            self.hover = nil
+            seg:Update()
+            GameTooltip:Hide()
+        end)
+        seg.buttons[i] = b
+    end
+    local function Layout()
+        local w, hh = seg:GetWidth(), seg:GetHeight()
+        local n = #seg.buttons
+        if w <= 0 or n == 0 then return end
+        for i, b in ipairs(seg.buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", seg, "TOPLEFT", (i - 1) * w / n, 0)
+            b:SetSize(w / n, hh)
+        end
+    end
+    seg:SetScript("OnSizeChanged", Layout)
+    function seg:Update()
+        local r, g, bl = W.Accent()
+        for i, b in ipairs(self.buttons) do
+            local on = items[i].get() and true or false
+            b.fill:SetColorTexture(r, g, bl, on and 0.6 or (b.hover and 0.08 or 0))
+            b.text:SetTextColor(1, 1, 1, (on or b.hover) and 1 or 0.53)
+        end
+    end
+    Layout()
+    seg:Update()
+    return seg
 end
 
 -------------------------------------------------------------------------------
@@ -212,6 +374,7 @@ W.EditMoney = {
 function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edit)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetHeight(32)
+    holder.SetActiveWhen = SetActiveWhen
     local name = W.Text(holder, 11, 0.9)
     if icon then
         local tex = holder:CreateTexture(nil, "ARTWORK")
@@ -326,13 +489,23 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
     end)
     name:SetPoint("RIGHT", box, "LEFT", -6, 0)
 
+    -- inactive: the slider and the number ignore the mouse, the holder shows why
+    function holder:OnActiveChanged(on)
+        s:EnableMouse(on)
+        s:EnableMouseWheel(on)
+        box:EnableMouse(on)
+        if not on and box:HasFocus() then box:ClearFocus() end
+        self:EnableMouse(not on)
+    end
+    Tip(holder, label, tip)
     function holder:Update()
+        ApplyActive(self)
         busy = true
         s:SetValue(get())
         busy = false
         Paint(get())
     end
-    Tip(s, label, tip)
+    Tip(s, label, tip, holder)
     holder:Update()
     return holder
 end

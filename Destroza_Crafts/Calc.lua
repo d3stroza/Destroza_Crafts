@@ -1,12 +1,15 @@
 -- Destroza Vendor Crafts - Calc: every recipe, priced.
 --   cost   = each reagent at the cheaper of merchant price and Naowh's auction price
---   sale   = the result's vendor sell price x how many one craft makes
+--   sale   = the result's vendor sell price x how many one craft makes, or
+--            (Sell results on the AH) its auction price after the 5% cut when
+--            that pays more
 --   profit = sale - cost
 -- Time per craft is the recipe's cast time only.
 local _, ns = ...
 
 local SELL_PRICE = 11
 local INF = math.huge
+local AH_CUT = 0.05
 
 ns.results = {}      -- rows that pass the filters, sorted
 ns.stats = { scanned = 0, shown = 0, pending = 0, unpriced = 0 }
@@ -163,6 +166,21 @@ function ns.DisenchantValue(itemID, made)
     return values.AfterCut(gross) * (made or 1)
 end
 
+-- The result's auction price (cheapest listing in your newest scan), or nil
+-- when it isn't on the AH now or has fewer listings than the setting asks for.
+local function AHSellPrice(itemID, db)
+    if not db.sellAH then return nil end
+    local nf = ns.Naowh()
+    if not (nf and nf.AuctionPrice) then return nil end
+    local ah, at = nf.AuctionPrice(itemID)
+    if not ah or ah <= 0 then return nil end
+    local listed = nf.AuctionListed and nf.AuctionListed(itemID)
+    local newest = nf.AuctionScanTime and nf.AuctionScanTime()
+    if listed == 0 or (type(at) == "number" and type(newest) == "number" and at < newest - 60) then return nil end
+    if type(listed) == "number" and listed < (db.sellMinListed or 0) then return nil, listed end
+    return ah, listed
+end
+
 local function ReagentPrice(itemID, db)
     local m = priceMemo[itemID]
     if not m then
@@ -219,7 +237,18 @@ local function Build(prof, r, reagents, db)
     -- average a craft yields made + chance (the expected value).
     row.bonus = (prof.id == 185 and db.cookExtra > 0) and (db.cookExtra / 100) or 0
     row.yield = made + row.bonus
-    row.sale = sell and math.floor(sell * row.yield + 0.5) or nil
+    row.vendorSale = sell and math.floor(sell * row.yield + 0.5) or nil
+    row.sale, row.saleFrom = row.vendorSale, row.vendorSale and "vendor" or nil
+    -- Sell results on the AH: the auction price after the 5% cut, when it
+    -- pays more than the vendor.
+    local ahEach, ahListed = AHSellPrice(r.item, db)
+    row.ahEach, row.ahListed = ahEach, ahListed
+    if ahEach then
+        row.ahSale = math.floor(ahEach * (1 - AH_CUT) * row.yield + 0.5)
+        if not row.vendorSale or row.ahSale > row.vendorSale then
+            row.sale, row.saleFrom = row.ahSale, "ah"
+        end
+    end
     if row.sale and not row.missing then
         row.profit = row.sale - row.cost
         row.roi = row.cost > 0 and (row.profit / row.cost * 100) or nil
