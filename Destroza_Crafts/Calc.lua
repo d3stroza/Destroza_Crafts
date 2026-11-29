@@ -15,28 +15,39 @@ ns.results = {}      -- rows that pass the filters, sorted
 ns.stats = { scanned = 0, shown = 0, pending = 0, unpriced = 0 }
 
 local pending = {}   -- itemID -> true while waiting for item data
-local failed = {}    -- itemID -> true when the server had no data for it (not asked again)
-local answered = {}  -- itemID -> true once the server answered for it
+local failed = {}    -- itemID -> GetTime() when the server last had no data (asked again after RETRY)
+local answered = {}  -- itemID -> true once the server answered the current request
+local RETRY = 30     -- seconds before an item without data is asked for again
 
+-- The game drops item data from its cache after a while, so an item that
+-- loaded fine before can come back empty later: then it is simply asked for
+-- again. Icon and name come from the instant lookups meanwhile.
 local function ItemInfo(itemID)
-    if failed[itemID] then return nil end
     local name, link, quality, _, _, _, _, _, _, icon, sell = C_Item.GetItemInfo(itemID)
-    if not name and answered[itemID] then
-        -- The server answered but the item still has no data: asking again
-        -- only restarts the loading bar at the same count. Give up on it.
-        failed[itemID] = true
-        pending[itemID] = nil
-        return nil
+    if name then
+        pending[itemID], failed[itemID], answered[itemID] = nil, nil, nil
+        return name, link, quality, icon, sell
     end
-    if not name then
-        if not pending[itemID] then
-            pending[itemID] = true
-            if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
-        end
-        return nil
+    local now = GetTime()
+    if answered[itemID] and not pending[itemID] then
+        -- the server answered but there is still no data: wait before asking again
+        failed[itemID] = failed[itemID] or now
+        answered[itemID] = nil
     end
-    pending[itemID] = nil
-    return name, link, quality, icon, sell
+    if not (failed[itemID] and now - failed[itemID] < RETRY) and not pending[itemID] then
+        failed[itemID] = nil
+        pending[itemID] = true
+        if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+    end
+    return nil
+end
+
+-- Name and icon without waiting for the server (may be nil / generic).
+function ns.ItemQuick(itemID)
+    local nameQ = C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
+    local iconQ = C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)
+    if not iconQ and C_Item.GetItemInfoInstant then iconQ = select(5, C_Item.GetItemInfoInstant(itemID)) end
+    return nameQ, iconQ
 end
 ns.ItemInfo = ItemInfo
 
@@ -232,6 +243,10 @@ local function Build(prof, r, reagents, db)
         end
     end
     local name, link, quality, icon, sell = ItemInfo(r.item)
+    if not name then
+        local nameQ, iconQ = ns.ItemQuick(r.item)
+        name, icon = nameQ, icon or iconQ
+    end
     row.name, row.link, row.quality, row.icon = name, link, quality, icon
     -- Master Chef: each cooking craft has a chance at one extra result, so on
     -- average a craft yields made + chance (the expected value).
@@ -956,7 +971,8 @@ end
 
 -- Items that never answered: give up on them so the list can show.
 function ns.GiveUpPending()
-    for id in pairs(pending) do failed[id] = true end
+    local now = GetTime()
+    for id in pairs(pending) do failed[id] = now end
     wipe(pending)
 end
 
@@ -971,7 +987,7 @@ waitFrame:SetScript("OnEvent", function(_, _, itemID, success)
     answered[itemID] = true
     -- No data for this item: never ask again (asking again would answer with
     -- this event again, over and over).
-    if success == false then failed[itemID] = true end
+    if success == false then failed[itemID] = GetTime() end
     if queued then return end
     queued = true
     C_Timer.After(0.2, function()

@@ -1,5 +1,8 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.3
+- Fixed: after a while the list showed "item 12345" with a red question mark instead of names and icons. The game drops item data from its cache; items are now simply loaded again instead of being given up for the rest of the session. Icons show at once while names load.
+
 ## v1.11.2
 - Warning chips moved up to the status line (next to the scan age), where they have room; the search bar now uses the freed space.
 
