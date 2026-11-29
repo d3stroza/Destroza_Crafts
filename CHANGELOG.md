@@ -1,5 +1,8 @@
 # Patch notes – Destroza Crafts
 
+## v1.11.6
+- Addon icon without the round frame (only the symbol).
+
 ## v1.11.5
 - New green addon icon (minimap button and AddOn list).
 
