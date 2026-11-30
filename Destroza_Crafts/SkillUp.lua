@@ -378,6 +378,7 @@ local function Candidates(profID)
                         yellow = r.yellow, grey = r.grey, made = made, parts = parts,
                         cost = cost, ret = ret, how = how, net = cost - ret, unit = unit,
                         known = known, learn = s.recipeCost and learn or 0, rawLearn = learn,
+                        gated = not known and ns.Gated and ns.Gated(r) or nil,
                         isRod = profID == ENCHANTING and ROD_BY_SPELL[r.spell] or nil,
                         tools = ToolsOf(r, profID),
                         rodTier = profID == ENCHANTING and RodTier(r.spell, r.skill) or nil,
@@ -399,14 +400,18 @@ function SU.Plan(profID)
     return all and all[profID or SU.profID]
 end
 
+-- Returns the spell for this skill and whether you picked it yourself
+-- (Alternatives) rather than it only being kept by a locked route.
 local function Override(profID, skill)
+    local mine
+    for _, o in ipairs(db().overrides[profID] or {}) do
+        if skill >= o[1] and skill < o[2] then mine = o[3] break end
+    end
     local plan = SU.Plan(profID)
     for _, o in ipairs(plan and plan.spells or {}) do
-        if skill >= o[1] and skill < o[2] then return o[3] end
+        if skill >= o[1] and skill < o[2] then return o[3], o[3] == mine end
     end
-    for _, o in ipairs(db().overrides[profID] or {}) do
-        if skill >= o[1] and skill < o[2] then return o[3] end
-    end
+    if mine then return mine, true end
 end
 
 local function Score(c, chance)
@@ -457,10 +462,11 @@ end
 
 local function Pick(cands, skill, excluded, current, profID, used, rods, tools)
     local minChance = db().minChance / 100
-    local forced = Override(profID, skill)
+    local forced, mine = Override(profID, skill)
     if forced then
         for _, c in ipairs(cands) do
-            if c.spell == forced and Chance(skill, c) > 0 and not Spent(c, used) and RodExtra(c, skill, rods)
+            -- a gated recipe (reputation, dungeon vendor) only when you picked it
+            if c.spell == forced and (mine or not c.gated) and Chance(skill, c) > 0 and not Spent(c, used) and RodExtra(c, skill, rods)
                 and ToolExtra(c, skill, tools) then
                 return c, Chance(skill, c)
             end
@@ -471,7 +477,7 @@ local function Pick(cands, skill, excluded, current, profID, used, rods, tools)
     for _, c in ipairs(cands) do
         local extra = not c.isRod and RodExtra(c, skill, rods)
         local tex = extra and ToolExtra(c, skill, tools)
-        if not excluded[c] and not Spent(c, used) and extra and tex then
+        if not excluded[c] and not c.gated and not Spent(c, used) and extra and tex then
             local ch = Chance(skill, c)
             if ch > 0 and ch >= minChance then
                 local sc = Score(c, ch) + extra + tex
@@ -481,7 +487,7 @@ local function Pick(cands, skill, excluded, current, profID, used, rods, tools)
             end
         end
     end
-    if current and current ~= best and not excluded[current] and ToolExtra(current, skill, tools) then
+    if current and current ~= best and not excluded[current] and not current.gated and ToolExtra(current, skill, tools) then
         local ch = Chance(skill, current)
         if ch > 0 and ch >= minChance and not best then return current, ch end
         if ch > 0 and ch >= minChance and best then
@@ -1432,7 +1438,8 @@ function SU.Recalc()
     ns.ReadSkills()
     SU.Compute()
     for _, s in ipairs(SU.route.steps) do
-        if s.c and Override(SU.profID, s.from) == s.c.spell then s.forced = true end
+        local spell, mine = Override(SU.profID, s.from)
+        if s.c and mine and spell == s.c.spell then s.forced = true end
     end
 end
 
@@ -1548,6 +1555,7 @@ local function ShowAlternatives(step, anchor)
         local name = RecipeName(a.c)
         if a.c == step.c then name = "|cffffd200> |r" .. name end
         if a.c.cooldown then name = name .. " |cffbbbbbb(cooldown)|r" end
+        if a.c.gated then name = name .. " |cffff9933(" .. a.c.gated .. ")|r" end
         b.name:SetText(name)
         local src = a.c.known and "|cff40ff40learned|r" or (select(1, ns.SourceText(SourceRow(a.c))))
         b.info:SetText(("%dx  %s"):format(a.count, src or ""))
@@ -1673,26 +1681,64 @@ local function BuildSidebar(side)
         return tex or fallback
     end
 
-    Head("Profession")
+    Head("Professions")
     for _, p in ipairs(ns.PROFESSIONS) do
-        Place(W.Check(side, p.name, function() return SU.Profession() == p.id end, function()
+        local row = W.Check(side, p.name, function() return SU.Profession() == p.id end, function()
+            if db().prof == p.id then return end
             db().prof = p.id
             db().current = nil
             offset = 0
             for _, w in ipairs(widgets) do if w.Update then w:Update() end end
             QueueRefresh()
-        end), 18)
+        end, "Plan the route for this profession (one at a time). Not learned yet: planned from skill 1.",
+            ns.PROF_ICONS and ns.PROF_ICONS[p.id])
+        -- your skill next to the name; professions you don't have in grey
+        local update = row.Update
+        function row:Update()
+            update(self)
+            local skill = ns.Skill(p.id)
+            local cap = ns.skillMax and ns.skillMax[p.id]
+            if skill then
+                self.label:SetText(p.name .. ("  |cff8c8c8c%d%s|r"):format(skill, cap and cap > 0 and ("/" .. cap) or ""))
+            else
+                self.label:SetText("|cff7a7a7a" .. p.name .. "|r")
+            end
+            if self.icon then self.icon:SetDesaturated(not skill) end
+        end
+        row:Update()
+        Place(row, W.CHECK_ROW)
     end
 
     Head("Skill")
-    local mine = W.Button(side, "Use my skill", 100, 18, function()
+    y = y - 2
+    Place(W.RangeSlider(side, "Route", 1, 300,
+        function()
+            local prof = SU.Profession()
+            local plan = SU.Plan(prof)
+            local from = SU.StartSkill(prof)
+            local to = plan and plan.to or db().target
+            return from, math.max(from + 1, to)
+        end,
+        function(from, to)
+            local prof = SU.Profession()
+            local mine = math.max(1, ns.Skill(prof) or 1)
+            -- back at your own skill: follow it again
+            if from == mine then db().current = nil else db().current, db().currentProf = from, prof end
+            db().target = to
+            QueueRefresh()
+        end,
+        "Where the route starts and where it ends. The start follows your skill until you move it.",
+        { marker = function() return ns.Skill(SU.Profession()) end, markerTip = "Yellow tick: your skill (%d)" })
+        :SetActiveWhen(function() return not SU.Plan(SU.Profession()) end,
+            "Route locked: unlock it to change start or target."), 42)
+    local mine = W.Button(side, "Start at my skill", 120, 18, function()
         db().current = nil
         for _, w in ipairs(widgets) do if w.Update then w:Update() end end
         QueueRefresh()
-    end, "The route starts at your current skill again (after you moved Current under Advanced).")
+    end, "The route starts at your current skill and follows it while you craft.")
     mine:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     y = y - 22
-    local maxBtn = W.Button(side, "Max for my level", 110, 18, function()
+    local maxBtn = W.Button(side, "Target: max for level", 140, 18, function()
         local prof = SU.Profession()
         local cap = SU.MaxForLevel(prof)
         db().target = math.max(2, cap)
@@ -1705,7 +1751,6 @@ local function BuildSidebar(side)
         end
     end, "Sets the target to the highest rank this character can train at its level (Journeyman 10, Expert 20, Artisan 35).")
     maxBtn:SetPoint("LEFT", mine, "RIGHT", 6, 0)
-    Slider("Target", "target", 2, 300, 1, nil, "The skill the route goes to.")
 
     Head("Sell the results")
     Check("Vendor", "sellVendor", "Results go to a vendor.")
@@ -1736,15 +1781,6 @@ local function BuildSidebar(side)
         y = y - 16
     end
 
-    y = y - 2
-    Place(W.Slider(side, "Start at (Current)", 1, 299, 1,
-        function() return SU.StartSkill(SU.Profession()) end,
-        function(v)
-            local prof = SU.Profession()
-            if v == SU.StartSkill(prof) then return end
-            db().current, db().currentProf = v, prof
-            QueueRefresh()
-        end, nil, "Where the route starts. Follows your skill until you move it; Use my skill sets it back."), 34)
     Slider("AH: min listings of a result", "minListed", 0, 500, 5, nil,
         "With Auction House ticked, a result counts as sellable only with at least this many listings.")
     Slider("AH: max share of listings", "ahShare", 0, 100, 5, function(v) return v .. "%" end,
@@ -1777,7 +1813,6 @@ local function BuildSidebar(side)
     -- the folded-away settings that differ from the defaults, for the button's label
     local function Changed()
         local s, n = db(), 0
-        if s.current and s.currentProf == SU.Profession() then n = n + 1 end
         for k, v in pairs({ recipeCost = true, allowSpec = false, allowStation = false, ahRecipes = false,
             craftOwn = false, margin = 0, cdMax = 0, minChance = 10 }) do
             if s[k] ~= nil and s[k] ~= v then n = n + 1 end

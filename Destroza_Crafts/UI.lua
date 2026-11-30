@@ -565,7 +565,8 @@ local function RowTooltip(line)
     end
     GameTooltip:AddDoubleLine("Profit per craft", row.profit and ns.Money(row.profit, true) or "-", 1, 1, 1, 1, 1, 1)
     if row.cast then
-        GameTooltip:AddDoubleLine("Time per craft", ("%.1f sec (cast time)"):format(row.cast), 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Time per craft", ("%.1f sec (cast time%s)"):format(row.cast,
+            row.rod and ", |cffbbbbbbStirring Rod|r" or ""), 1, 1, 1, 1, 1, 1)
     end
     if row.roi then GameTooltip:AddDoubleLine("Return on cost (ROI)", ("%d%%"):format(math.floor(row.roi + 0.5)), 1, 1, 1, 1, 1, 1) end
     if row.gph then GameTooltip:AddDoubleLine("Gold per hour", ns.Money(row.gph), 1, 1, 1, 1, 1, 1) end
@@ -611,20 +612,20 @@ local function FullCount(row)
     return math.min(row.times, ns.MAX_CRAFTS)
 end
 
-local function Add(row, n)
+local function Add(row, n, fresh)
     n = math.min(math.floor(n or 0), ns.MAX_CRAFTS)
     if n < 1 then
         print(("|cffffd200%s:|r no room in your bags for even one craft."):format(ns.NAME))
         return
     end
-    ns.AddToShopping(row, n)
+    ns.AddToShopping(row, n, fresh)
     if status then status:SetText(ScanLine()) end
 end
 
 -- Right-click menu: 1 stack, half the bags, the planned time, or a number.
 local amountMenu
 local menuClosedAt = 0
-local function AmountMenu(row)
+local function AmountMenu(row, fresh)
     local m = amountMenu
     if not m then
         m = CreateFrame("Frame", "Destroza_VendorCraftsAmountMenu", UIParent)
@@ -654,7 +655,7 @@ local function AmountMenu(row)
             b.right:SetJustifyH("RIGHT")
             b:SetScript("OnClick", function(self)
                 m:Hide()
-                if self.n and m.row then Add(m.row, self.n) end
+                if self.n and m.row then Add(m.row, self.n, m.fresh) end
             end)
             m.items[i] = b
         end
@@ -674,7 +675,7 @@ local function AmountMenu(row)
         local function Go()
             local n = tonumber(m.edit:GetText() or "")
             m:Hide()
-            if n and n > 0 and m.row then Add(m.row, n) end
+            if n and n > 0 and m.row then Add(m.row, n, m.fresh) end
         end
         m.go = W.Button(m, "OK", 40, 20, Go)
         m.go:SetPoint("LEFT", m.edit, "RIGHT", 4, 0)
@@ -684,7 +685,7 @@ local function AmountMenu(row)
         m:HookScript("OnHide", function() m.edit:ClearFocus(); menuClosedAt = GetTime() end)
         amountMenu = m
     end
-    m.row = row
+    m.row, m.fresh = row, fresh
     m.title:SetText(row.name or "?")
     local full = FullCount(row)
     local stack = select(8, C_Item.GetItemInfo(row.item)) or 20
@@ -709,7 +710,9 @@ local function AmountMenu(row)
     m:Show()
 end
 
-local function RowClick(line, button)
+-- fresh: empty Naowh's Craft Queue and Shopping List before adding (the
+-- Queue button at the auction house: only this craft is bought).
+local function RowClick(line, button, fresh)
     local row = line.data
     if not row then return end
     -- the click that closes the amount menu must not queue the row below it
@@ -719,9 +722,9 @@ local function RowClick(line, button)
         return
     end
     if button == "RightButton" then
-        AmountMenu(row)
+        AmountMenu(row, fresh)
     else
-        Add(row, FullCount(row))
+        Add(row, FullCount(row), fresh and "full" or nil)
     end
 end
 
@@ -858,6 +861,16 @@ local function BuildSidebar(side)
     Slider("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
         "Your chance for an extra result on cooking recipes from the Legacy talent Master Chef (10% per rank, 50% at rank 5). Cooking crafts count with the average extra: 10% = 1.1 results per craft.",
         SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), W.EditRank(10))
+    do
+        local get, set = Setting("stirringRod")
+        local _, rodIcon = ns.ItemQuick(ns.STIRRING_ROD)
+        local w = W.Check(side, "Cookie's Stirring Rod", get, set,
+            "You craft cooking recipes with Cookie's Stirring Rod equipped (Equip: Increases your Cooking speed by 25%). Cooking crafts count as 25% faster, which raises their gold per hour and the crafts that fit in the planned time. A wand, so only Mages, Priests and Warlocks can use it.",
+            rodIcon or "Interface\\Icons\\INV_Wand_07")
+        Place(w, W.CHECK_ROW)
+        w:SetActiveWhen(ns.HasWandUser,
+            "Inactive: none of your characters can use wands (Mage, Priest, Warlock). A character counts after it logged in once with this addon.")
+    end
     Slider("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
         "Legacy talent Bartering: less gold for merchant items (rank 2 = 10%). Merchant items are priced from their base price, then this and Faction discount come off.",
         SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), W.EditRank(5))
@@ -1061,7 +1074,7 @@ local function BuildAH()
     local ah = _G.AuctionHouseFrame
     if not ah then return end
     local p = CreateFrame("Frame", nil, ah)
-    p:SetSize(380, 74)
+    p:SetSize(560, 160)
     p:SetFrameStrata("HIGH")
     W.Skin(p, 0.92, 0.12)
     local nb = NaowhScanButton()
@@ -1089,39 +1102,116 @@ local function BuildAH()
     p.ver:SetPoint("TOPRIGHT", -6, -4)
     p.ver:SetJustifyH("RIGHT")
     p.ver:SetText("v" .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("Destroza_Crafts", "Version") or ""))
-    p.icon = p:CreateTexture(nil, "ARTWORK")
-    p.icon:SetSize(30, 30)
-    p.icon:SetPoint("BOTTOMLEFT", 6, 7)
-    p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    p.name = W.Text(p, 12, 1)
-    p.name:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 8, 0)
-    p.name:SetPoint("RIGHT", p, "RIGHT", -96, 0)
-    p.value = W.Text(p, 11, 1)
-    p.value:SetPoint("BOTTOMLEFT", p.icon, "BOTTOMRIGHT", 8, 0)
-    p.value:SetPoint("RIGHT", p, "RIGHT", -96, 0)
-    p.queue = W.Button(p, "Queue", 80, 26, function(_, button)
-        if p.row then RowClick({ data = p.row }, button) end
-    end)
-    p.queue:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    p.queue:SetPoint("BOTTOMRIGHT", -6, 7)
-    p.queue:HookScript("OnEnter", function(self)
-        if not p.row then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(p.row.name or "Queue", 1, 1, 1)
-        local where = ns.db.addToQueue and "queue" or "materials for"
-        GameTooltip:AddLine("Left-click: " .. where .. " bags full", 0.6, 0.8, 1)
-        GameTooltip:AddLine("Right-click: choose the amount", 0.6, 0.8, 1)
-        GameTooltip:AddLine("The reagents go on Naowh's Shopping List - Check Prices there finds and buys them.", 0.85, 0.85, 0.85, true)
-        GameTooltip:Show()
-    end)
-    p.queue:HookScript("OnLeave", GameTooltip_Hide)
-    local hit = CreateFrame("Frame", nil, p)
-    hit:SetPoint("TOPLEFT", p.icon, "TOPLEFT")
-    hit:SetPoint("BOTTOMRIGHT", p.queue, "BOTTOMLEFT", -4, 0)
-    hit:EnableMouse(true)
-    hit:SetScript("OnEnter", function(self) self.data = p.row; if p.row then RowTooltip(self) end end)
-    hit:SetScript("OnLeave", GameTooltip_Hide)
+    -- Top 3: one line each - icon, name and crafts, spend, sell for, net
+    -- profit, Queue. Column heads above.
+    local ROW_H, TOP = 34, -54
+    local COLS = { { "SPEND", 82, "Reagents for all crafts (what you carry counts at its price)." },
+        { "SELL FOR", 82, "What the results bring back (AH after the 5% cut, or the vendor)." },
+        { "NET PROFIT", 82, "Sell for minus spend." } }
+    local Q_W = 58
+    local function ColRight(i)   -- right edge of a figure column, from the panel's right
+        local x = -(6 + Q_W + 8)
+        for k = #COLS, i + 1, -1 do x = x - COLS[k][2] - 4 end
+        return x
+    end
+    p.head = {}
+    for i, c in ipairs(COLS) do
+        local h = W.Text(p, 9, W.SECTION_A)
+        h:SetPoint("TOPRIGHT", p, "TOPRIGHT", ColRight(i) - 4, -38)
+        h:SetJustifyH("RIGHT")
+        h:SetText(c[1])
+        local hit = CreateFrame("Frame", nil, p)
+        hit:SetAllPoints(h)
+        hit:EnableMouse(true)
+        W.Tip(hit, c[1]:sub(1, 1) .. c[1]:sub(2):lower(), c[3])
+        p.head[i] = h
+    end
+    p.lines = {}
+    for i = 1, 3 do
+        local l = CreateFrame("Frame", nil, p)
+        l:SetHeight(ROW_H - 2)
+        l:SetPoint("TOPLEFT", p, "TOPLEFT", 4, TOP - (i - 1) * ROW_H)
+        l:SetPoint("RIGHT", p, "RIGHT", -4, 0)
+        l.bg = l:CreateTexture(nil, "BACKGROUND", nil, 1)
+        l.bg:SetAllPoints()
+        l.rank = W.Text(l, 10, 0.45)
+        l.rank:SetPoint("LEFT", 2, 0)
+        l.rank:SetText(i)
+        l.icon = l:CreateTexture(nil, "ARTWORK")
+        l.icon:SetSize(26, 26)
+        l.icon:SetPoint("LEFT", 14, 0)
+        l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        l.queue = W.Button(l, "Queue", Q_W, 22, function(self, button)
+            if l.row then RowClick({ data = l.row }, button, true) end
+        end)
+        l.queue:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        l.queue:SetPoint("RIGHT", -2, 0)
+        l.queue:HookScript("OnEnter", function(self)
+            if not l.row then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(l.row.name or "Queue", 1, 1, 1)
+            local where = ns.db.addToQueue and "queue" or "materials for"
+            GameTooltip:AddLine("Left-click: " .. where .. " bags full", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Right-click: choose the amount", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Empties Naowh's Craft Queue and Shopping List first, so only this craft is on them.", 1, 0.82, 0, true)
+            GameTooltip:AddLine("The reagents go on Naowh's Shopping List - Check Prices there finds and buys them.", 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        l.queue:HookScript("OnLeave", GameTooltip_Hide)
+        l.fig = {}
+        for k, c in ipairs(COLS) do
+            local f = W.Text(l, k == 3 and 12 or 11, 1)
+            f:SetPoint("RIGHT", l, "RIGHT", ColRight(k), 0)
+            f:SetJustifyH("RIGHT")
+            f:SetWidth(c[2])
+            l.fig[k] = f
+        end
+        l.profitBg = l:CreateTexture(nil, "BACKGROUND", nil, 2)
+        l.profitBg:SetPoint("RIGHT", l, "RIGHT", ColRight(3) + 4, 0)
+        l.profitBg:SetSize(COLS[3][2] + 8, ROW_H - 8)
+        l.name = W.Text(l, 12, 1)
+        l.name:SetPoint("TOPLEFT", l.icon, "TOPRIGHT", 7, 1)
+        l.name:SetPoint("RIGHT", l, "RIGHT", ColRight(1) - COLS[1][2] - 8, 0)
+        l.name:SetWordWrap(false)
+        l.sub = W.Text(l, 10, 0.7)
+        l.sub:SetPoint("BOTTOMLEFT", l.icon, "BOTTOMRIGHT", 7, -1)
+        l.sub:SetPoint("RIGHT", l.name, "RIGHT", 0, 0)
+        l.sub:SetWordWrap(false)
+        local hit = CreateFrame("Frame", nil, l)
+        hit:SetPoint("TOPLEFT", l.icon, "TOPLEFT")
+        hit:SetPoint("BOTTOMRIGHT", l.queue, "BOTTOMLEFT", -4, 0)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(self) self.data = l.row; if l.row then RowTooltip(self) end end)
+        hit:SetScript("OnLeave", GameTooltip_Hide)
+        p.lines[i] = l
+    end
+    p.empty = W.Text(p, 11, 0.6)
+    p.empty:SetPoint("TOPLEFT", 10, TOP - 8)
+    p.TOP, p.ROW_H = TOP, ROW_H
     ahPanel = p
+end
+
+-- The best crafts by net profit for a bag full (live result when checked) -
+-- what Queue adds; always this, also with "Top pick by planned time" on.
+-- Up to `k` you know; none known: the single best one you'd have to learn.
+local function TopRows(k)
+    local known, any, anyV = {}, nil, 0
+    for _, row in ipairs(ns.results or {}) do
+        local v, n = FullBags(row)
+        row.ahCrafts, row.ahProfit = n, v
+        if v > 0 then
+            if row.known then known[#known + 1] = { row = row, v = v } end
+            if v > anyV then any, anyV = row, v end
+        end
+    end
+    table.sort(known, function(a, b)
+        if a.v ~= b.v then return a.v > b.v end
+        return (a.row.spell or 0) < (b.row.spell or 0)
+    end)
+    local out = {}
+    for i = 1, math.min(k, #known) do out[i] = known[i].row end
+    if #out == 0 and any then out[1] = any end
+    return out, #known > 0
 end
 
 function ns.PaintAHPick()
@@ -1131,35 +1221,52 @@ function ns.PaintAHPick()
     if not open then return end
     local r, g, b = W.Accent()
     W.SetBorder(ahPanel, r, g, b, 0.45)
-    local mine, any = BestRow()
-    local row = mine or any
-    ahPanel.row = row
-    if not row then
-        ahPanel.icon:Hide()
-        ahPanel.queue:Hide()
-        ahPanel.title:SetText("BEST FOR YOU NOW")
-        ahPanel.name:SetText("|cff999999No profitable craft with your filters.|r")
-        ahPanel.value:SetText("")
-        return
+    local rows, mine = TopRows(3)
+    local anyLive, anySuspect = false, false
+    for _, row in ipairs(rows) do
+        if ns.LiveOf(row) then anyLive = true end
+        if Suspect(row) then anySuspect = true end
     end
-    local lv = ns.LiveOf(row)
-    ahPanel.icon:SetTexture(row.icon or 134400)
-    ahPanel.icon:Show()
-    ahPanel.queue:Show()
-    ahPanel.title:SetText("BEST FOR YOU NOW  |cff888888·|r  " .. (lv and "|cff66ccffLIVE PRICES|r"
-        or (ns.RowHasAH(row) and "SCAN PRICES" or "MERCHANT PRICES"))
-        .. (Suspect(row) and "  |cffff9933CHECK LIVE FIRST|r" or ""))
-    ahPanel.name:SetText((row.name or "?") .. (mine and "" or "  |cffffd200(learn the recipe first)|r"))
-    if lv then
-        ahPanel.value:SetText(("|cffbbbbbb%d of %d crafts pay off|r   %s"):format(lv.n, lv.wanted,
-            ns.Money(math.floor(lv.profit + 0.5))))
-    elseif ns.db.topPickTime then
-        ahPanel.value:SetText(("%s|cffbbbbbb%dm:|r %s"):format(Suspect(row) and SUSPECT_MARK or "",
-            ns.db.planMinutes, ns.Money(math.floor((row.inTime or 0) + 0.5))))
-    else
-        ahPanel.value:SetText(("%s|cffbbbbbbbags full: %d crafts|r   %s"):format(Suspect(row) and SUSPECT_MARK or "",
-            row.bagCrafts or 0, ns.Money(math.floor((row.bagProfit or 0) + 0.5))))
+    ahPanel.title:SetText("BEST FOR YOU NOW  |cff888888·|r  " .. (anyLive and "|cff66ccffLIVE PRICES|r" or "SCAN PRICES")
+        .. (anySuspect and "  |cffff9933CHECK LIVE FIRST|r" or ""))
+    for _, h in ipairs(ahPanel.head) do h:SetShown(#rows > 0) end
+    ahPanel.empty:SetShown(#rows == 0)
+    ahPanel.empty:SetText("No profitable craft with your filters.")
+    for i, l in ipairs(ahPanel.lines) do
+        local row = rows[i]
+        l.row = row
+        l:SetShown(row ~= nil)
+        if row then
+            local lv = ns.LiveOf(row)
+            local n, profit, sub = row.ahCrafts or 0, row.ahProfit or 0, nil
+            if lv then
+                sub = ("|cff66ccff%d of %d crafts pay off|r"):format(lv.n, lv.wanted)
+            else
+                sub = ("bags full: %d crafts"):format(n)
+            end
+            if Suspect(row) then sub = SUSPECT_MARK .. sub end
+            -- what Queue really adds: full reagent stacks
+            local nr = ns.RoundToStacks(row, n)
+            if nr < n and n > 0 then
+                profit = profit * nr / n
+                sub = sub .. ("  |cffbbbbbb-> %d (full stacks)|r"):format(nr)
+                n = nr
+            end
+            profit = math.floor(profit + 0.5)
+            local sell = math.floor((row.sale or 0) * n + 0.5)
+            l.icon:SetTexture(row.icon or 134400)
+            l.name:SetText((row.name or "?") .. (mine and "" or "  |cffffd200(learn first)|r"))
+            l.sub:SetText(sub)
+            l.fig[1]:SetText(ns.MoneyTone(sell - profit, "cost"))
+            l.fig[2]:SetText(ns.MoneyTone(sell, "gain"))
+            l.fig[3]:SetText(ns.MoneyTone(profit, profit >= 0 and "gain" or "cost"))
+            l.profitBg:SetColorTexture(r, g, b, i == 1 and 0.18 or 0.08)
+            l.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.025 or 0)
+            l.rank:SetTextColor(1, 1, 1, i == 1 and 0.9 or 0.45)
+        end
     end
+    local shown = math.max(1, #rows)
+    ahPanel:SetHeight(-ahPanel.TOP + shown * ahPanel.ROW_H + 4)
 end
 
 ns.OnAHToggle = function()

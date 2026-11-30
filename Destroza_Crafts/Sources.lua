@@ -81,6 +81,37 @@ function ns.Source(row)
     return src
 end
 
+-- Recipes you can't simply walk up and buy while levelling: a reputation
+-- requirement, or vendors that only stand inside a dungeon. The skill-up
+-- route never picks these on its own; they stay in the alternatives.
+-- Returns a short reason or nil.
+local DUNGEON_VENDORS = { ["Lokhtos Darkbargainer"] = true, ["Plugger Spazzring"] = true }
+
+local function DungeonMap(map)
+    local info = map and map > 0 and C_Map.GetMapInfo(map)
+    return info and Enum.UIMapType and info.mapType == Enum.UIMapType.Dungeon
+end
+
+function ns.Gated(r)
+    if r.rep then return "reputation" end
+    if r.source ~= "vendor" then return nil end
+    local open, hidden = 0, 0
+    for _, npc in ipairs(r.vendors or {}) do
+        if ForMe(npc[NPC_FACTION]) then
+            if DUNGEON_VENDORS[npc[NPC_NAME]] or DungeonMap(npc[NPC_MAP]) then
+                hidden = hidden + 1
+            else
+                open = open + 1
+            end
+        end
+    end
+    for _, sl in ipairs(r.sellers or {}) do
+        -- sellers without a map position: inside an instance
+        if ForMe(sl[SELLER_FACTION]) then hidden = hidden + 1 end
+    end
+    if open == 0 and hidden > 0 then return "dungeon vendor" end
+end
+
 local LABEL = { vendor = "Vendor", trainer = "Trainer", drop = "Drop", quest = "Quest", unknown = "?" }
 
 -- Text for the Recipe column; clickable = has waypoints.

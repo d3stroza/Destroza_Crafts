@@ -36,6 +36,7 @@ local DEFAULTS = {
     scanWarnHours = 24,
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
     cookExtra = 0,
+    stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes
     vendorDiscount = 10,
     factionDiscount = 0,     -- % off merchant prices from reputation (Honored = 10%)     -- % off merchant prices (Legacy talent Bartering, 2/2 = 10%)           -- % chance of an extra cooking result (Legacy talent Master Chef)
     craftsPerClick = 1,
@@ -229,6 +230,18 @@ end
 local function MyRealm() return GetRealmName() end
 local function MyFaction() return UnitFactionGroup("player") end
 
+-- Cookie's Stirring Rod is a wand: only Mages, Priests and Warlocks can equip it.
+ns.STIRRING_ROD = 5198
+ns.ROD_SPEED = 1.25          -- "Increases your Cooking speed by 25%": cast time / 1.25
+local WAND_CLASSES = { MAGE = true, PRIEST = true, WARLOCK = true }
+function ns.HasWandUser()
+    if WAND_CLASSES[select(2, UnitClass("player"))] then return true end
+    for _, c in pairs(ns.db and ns.db.chars or {}) do
+        if c.class and WAND_CLASSES[c.class] then return true end
+    end
+    return false
+end
+
 function ns.SaveMe()
     local guid = UnitGUID("player")
     if not (guid and ns.db) then return end
@@ -347,7 +360,7 @@ f:SetScript("OnEvent", function(_, event, name)
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "skillOnly", "vendorOnly",
                 "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
-                "planMinutes", "cookExtra", "vendorDiscount", "factionDiscount", "craftsPerClick",
+                "planMinutes", "cookExtra", "stirringRod", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "broker", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength",

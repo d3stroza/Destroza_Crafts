@@ -270,6 +270,12 @@ local function Build(prof, r, reagents, db)
         if medCost then row.medianProfit = row.sale - medCost end
     end
     row.cast = CastSeconds(r.spell)
+    -- Cookie's Stirring Rod: cooking 25% faster (wand classes only)
+    row.rod = nil
+    if row.cast and prof.id == 185 and db.stirringRod and ns.HasWandUser() then
+        row.cast = row.cast / ns.ROD_SPEED
+        row.rod = true
+    end
     if row.profit and row.cast then row.gph = row.profit * 3600 / row.cast end
     if row.profit and row.times and row.times ~= INF then row.total = row.profit * row.times end
     -- In the planned time: as many crafts as the time allows, or the AH supply,
@@ -770,9 +776,66 @@ local function VendorHint(row, crafts, tag)
     end
 end
 
-local function Queue(row, crafts, label, tag)
+-- Round down so every reagent is bought in full stacks (e.g. 480, not 481).
+-- Stays as it is when no such number fits or a stack size isn't known yet.
+local function gcd(a, b) while b > 0 do a, b = b, a % b end return a end
+function ns.RoundToStacks(row, n)
+    local step = 1
+    for _, p in ipairs(row.parts or {}) do
+        local stack = select(8, C_Item.GetItemInfo(p.id))
+        if not stack or stack < 1 then return n end
+        local need = math.max(1, p.need or 1)
+        local s = stack / gcd(stack, need)        -- crafts that use whole stacks of this reagent
+        step = step / gcd(step, s) * s            -- for all reagents together
+        if step > n then return n end
+    end
+    local r = math.floor(n / step) * step
+    return r > 0 and r or n
+end
+
+-- Empty Naowh's Craft Queue and Shopping List. Naowh has no documented
+-- call for it, so the usual names are tried; when none exists, the functions
+-- it does offer are printed once (send them to fix this).
+local CLEAR_NAMES = { "Clear", "ClearAll", "ClearQueue", "ClearList", "Wipe", "WipeAll", "RemoveAll" }
+local clearReported = {}
+local function ClearNaowh(t, what, tag)
+    if type(t) ~= "table" then return false end
+    for _, n in ipairs(CLEAR_NAMES) do
+        local fn = t[n]
+        if type(fn) == "function" and (pcall(fn) or pcall(fn, t)) then return true end
+    end
+    if not clearReported[what] then
+        clearReported[what] = true
+        local names = {}
+        for k, v in pairs(t) do if type(v) == "function" then names[#names + 1] = tostring(k) end end
+        table.sort(names)
+        print(tag .. ("could not empty Naowh's %s (no clear function found). It offers: %s"):format(what,
+            #names > 0 and table.concat(names, ", ") or "-"))
+    end
+    return false
+end
+
+-- fresh: empty the queue first; fresh == "full" (bags full at the auction
+-- house) also rounds down to full reagent stacks.
+local function Queue(row, crafts, label, tag, fresh)
+    if fresh == "full" then
+        local r = ns.RoundToStacks(row, crafts)
+        if r < crafts then
+            print(tag .. ("%d crafts, rounded down to full reagent stacks (%d would fit)."):format(r, crafts))
+            crafts = r
+        end
+    end
     local nf = ns.Naowh()
     local shop = nf and nf.Professions and nf.Professions.Shopping
+    if fresh then
+        local P = nf and nf.Professions
+        local q = ns.db.addToQueue and ClearNaowh(P and P.CraftQueue, "Craft Queue", tag)
+        local s = ClearNaowh(shop, "Shopping List", tag)
+        if q or s then
+            print(tag .. ("emptied %s first."):format(q and s and "the Craft Queue and the Shopping List"
+                or q and "the Craft Queue" or "the Shopping List"))
+        end
+    end
     if ns.db.addToQueue then
         local P = nf.Professions
         local queue = P.CraftQueue
@@ -798,8 +861,22 @@ local function Queue(row, crafts, label, tag)
     VendorHint(row, crafts, tag)
 end
 
+-- A row for any recipe (the Queue bags full button in Naowh's window).
+function ns.BuildRow(prof, r)
+    local nf = ns.Naowh()
+    local reagents = nf and nf.Professions and nf.Professions.RecipeReagents and nf.Professions.RecipeReagents[r.spell]
+    if not reagents then return nil end
+    return Build(prof, r, reagents, ns.db)
+end
+
+-- Empty Naowh's Craft Queue and Shopping List, then queue exactly `crafts`.
+function ns.QueueOnly(row, crafts)
+    local tag = "|cffffd200" .. ns.NAME .. ":|r "
+    return Queue(row, crafts, row.link or row.name or ("item " .. (row.item or "?")), tag, true)
+end
+
 -- Put one row's reagents on Naowh's Shopping List.
-function ns.AddToShopping(row, crafts)
+function ns.AddToShopping(row, crafts, fresh)
     local nf = ns.Naowh()
     local shop = nf and nf.Professions and nf.Professions.Shopping
     local tag = "|cffffd200" .. ns.NAME .. ":|r "
@@ -826,7 +903,7 @@ function ns.AddToShopping(row, crafts)
         if hasAH and not ahOpen then
             print(tag .. "AH reagents priced from the scan (cheapest listing). At the auction house the real listings are checked.")
         end
-        return Queue(row, crafts, label, tag)
+        return Queue(row, crafts, label, tag, fresh)
     end
     -- a fresh "Check live" for at least this many crafts: use it as it is
     local lv = ns.LiveOf(row)
@@ -837,7 +914,7 @@ function ns.AddToShopping(row, crafts)
             return
         end
         print(tag .. ("live prices (checked %ds ago): %d of %d crafts pay off."):format(math.floor(GetTime() - lv.t), n, crafts))
-        return Queue(row, n, label, tag)
+        return Queue(row, n, label, tag, fresh)
     end
     if live.busy then
         print(tag .. "still checking the last craft's listings - click again in a moment.")
@@ -847,7 +924,7 @@ function ns.AddToShopping(row, crafts)
     ns.LiveCheck(row, crafts, function(n, spend, profit)
         if n == nil then
             print(tag .. "the auction house did not answer in time - queued with the scan prices.")
-            return Queue(row, crafts, label, tag)
+            return Queue(row, crafts, label, tag, fresh)
         end
         if n == 0 then
             print(tag .. ("with the live prices not even one %s is worth it any more - nothing queued."):format(label))
@@ -857,7 +934,7 @@ function ns.AddToShopping(row, crafts)
         for _, p in ipairs(row.parts) do if p.from == "ah" then scanCost = scanCost + (p.each or 0) * p.need end end
         print(tag .. ("live prices: %d of %d crafts still pay off. AH reagents %s per craft (scan said %s), profit about %s in total.")
             :format(n, crafts, ns.Money(math.floor(spend / n + 0.5)), ns.Money(scanCost), ns.Money(math.floor(profit + 0.5))))
-        return Queue(row, n, label, tag)
+        return Queue(row, n, label, tag, fresh)
     end)
 end
 

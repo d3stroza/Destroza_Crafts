@@ -1,4 +1,39 @@
-# Patch notes – Destroza Crafts
+# Changelog
+
+## v1.15.0
+- New option under Advanced: Cookie's Stirring Rod (with the item's icon). On: cooking crafts count as 25% faster, so their gold per hour and the crafts in the planned time go up. The row tooltip notes "Stirring Rod" next to the time per craft.
+- The option is greyed out when none of your characters can use wands (Mage, Priest, Warlock).
+
+## v1.14.2
+- Auction house top 3: left-click Queue (bags full) also rounds down to full reagent stacks; the line shows the rounded number ("-> 480 (full stacks)") and Spend, Sell for and Net profit for it. Right-click amounts stay as you choose them.
+
+## v1.14.1
+- Queue bags full rounds down so every reagent is bought in full stacks (e.g. 480 instead of 481).
+
+## v1.14.0
+- New in Naowh's profession window: "Queue bags full (N)" under Add to Queue. Empties Naowh's Craft Queue and Shopping List, then queues as many of the shown recipe as fit in your free bag slots (reagents and results, 1 slot kept free). N updates with the recipe and your bags.
+- /dcq looks for Naowh's button again by hand.
+
+## v1.13.1
+- Auction house top 3: always ranked by the net profit shown (bags full, live when checked), also with "Top pick by planned time" on. Before, the order could follow the 30-minute profit while the columns showed the bags-full numbers.
+
+## v1.13.0
+- Auction house panel shows the top 3 crafts instead of one, as a small table: name and crafts, Spend, Sell for, Net profit (highlighted), and a Queue button per line. Each Queue empties Naowh's Craft Queue and Shopping List first.
+
+## v1.12.2
+- Auction house panel: three boxes under the best pick - Spend (reagents for all crafts), Sell for (what the results bring back) and Net profit (highlighted in your accent colour). Same crafts as Queue would use: live prices when checked, otherwise bags full or the planned time.
+
+## v1.12.1
+- Auction house: the Queue button of the best pick empties Naowh's Craft Queue and Shopping List first (left- and right-click), so only that craft and its reagents are on them. Nothing is emptied when the live check finds that no craft pays off.
+
+## v1.12.0
+- Skill-Up Crafts: the profession list looks like Vendor Crafts (icons, switches) and shows your skill next to each profession; professions you don't have are grey.
+- Skill-Up Crafts: start and target are now one bar with two handles. Drag a handle or click the bar, type the numbers, mouse wheel moves the target (Shift: the start). A yellow tick marks your skill. Locked while the route is locked.
+- Buttons "Start at my skill" and "Target: max for level" below it; the start slider under Advanced is gone.
+
+## v1.11.7
+- Skill-Up Crafts: recipes behind a reputation or sold only by a dungeon vendor (e.g. Conductive Shield Coating from Lokhtos in Blackrock Depths) are never picked automatically, also not in a locked route. They stay in the alternatives, marked orange, and you can still pick them yourself.
+- "(your pick)" now only marks crafts you really picked in the alternatives, not every step of a locked route.
 
 ## v1.11.6
 - Addon icon without the round frame (only the symbol).
@@ -16,46 +51,17 @@
 - Warning chips moved up to the status line (next to the scan age), where they have room; the search bar now uses the freed space.
 
 ## v1.11.1
+- Removed the AH sell chance again (not reliable enough at a glance).
 - Warning chips above the list: when they don't fit next to the search bar, a single chip ends in "..." and several chips show only their "!" - hover for the full text.
+## v1.11.0
+- AH sell chance: with "Sell results on the AH" on, a coloured square before the profit shows how well the result sells on the auction house (green: sells well, yellow: slowly, red: hardly, grey: not enough data).
+- Estimated from Naowh Forever's market history (listings per day over 14 days, price trend) and your own AH sales of the last 30 days; the row tooltip shows the details.
 
 ## v1.10.0
 - Professions: with "Show all professions" on, clicking a single profession now switches to showing only that one.
 - Professions: every profession switch has its icon.
-- Switches in the pill style of EllesmereUI.
 - Options that have no effect right now are greyed out and their tooltip says why (e.g. "Count all my characters", "Buy reagents on the AH", "AH sale: min listings").
 - Tooltips added for options that had none.
 - AH scan age is shown as a coloured badge: green under 1 h, yellow up to the warning age, red after it.
 - Crafts checked live get a small blue tick in front of their numbers.
 - Empty list: clearer hints (no AH scan yet, search, Naowh not loaded) and a "Reset filters" button when the filters hide everything.
-
-## v1.8.1 - v1.9.6
-- Changes between these versions were made locally and are not listed here (Broker, Writs, Transmutes and Vendor Crafts improvements).
-
-## v1.8.0
-- Renamed: **Destroza_VendorCrafts** is now **Destroza_Crafts** – the addon has long done more than vendor crafts.
-- First version on GitHub (install and update via WowUp).
-
-## v1.7.1
-- **Warning for suspiciously cheap AH prices:** If the cheapest listing of a reagent is below 60 % of Naowh's median price, the row gets an orange **?**. The tooltip shows the cheapest price, the median and the profit at median price; the recommendation says **CHECK LIVE FIRST**. After *Check live* the warning disappears.
-- Fixed: The box at the Auction House showed "bags full: 0 crafts".
-
-## v1.7.0
-- New column **Bags full**: profit for full bags (e.g. "307x 2g 1s"), sortable.
-- Removed the **Gold/h** column (it ignored AH quantity and bag space).
-- "Profit" is now called **Profit per craft**.
-- The sorted column has a real arrow and a colored background.
-
-## v1.6.0
-- At the Auction House: a **Vendor Crafts live** button below Naowh's *Scan Prices* with the current best deal and a Queue button – without opening the big window.
-
-## v1.5.3
-- Settings open to the left via the arrow + gear icon left of the title; everything else stays in place.
-- *Check live* shows animated dots and a pulsing border while scanning.
-
-## v1.5.2
-- *Check live* and *Refresh* are bigger and sit in the *Best for you now* row.
-- The sidebar is collapsible (collapsed by default), making the window narrower.
-- Removed the *Show crafter column* option – the column is always shown.
-
-## v1.5.1
-- Removed the *Min AH listings per reagent* filter; the live check now uses 90 % of the listed quantity instead.

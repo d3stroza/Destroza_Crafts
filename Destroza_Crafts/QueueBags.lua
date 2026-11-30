@@ -1,0 +1,205 @@
+-- Destroza Crafts - "Queue bags full" in Naowh's profession window: a button
+-- under Naowh's "Add to Queue" that empties the Craft Queue and Shopping List
+-- and queues exactly as many of the shown recipe as fit in your bags.
+local _, ns = ...
+local W = ns.W
+
+local LABEL = "Add to Queue"
+local addBtn, myBtn, nameIndex
+local lastName, current, fits
+
+-- Text on a button, whatever way it was made.
+local function ButtonText(b)
+    local t = b.GetText and b:GetText()
+    if t and t ~= "" then return t end
+    for _, k in ipairs({ "label", "text", "Text" }) do
+        local fs = b[k]
+        if type(fs) == "table" and fs.GetText then
+            t = fs:GetText()
+            if t and t ~= "" then return t end
+        end
+    end
+    for _, region in ipairs({ b:GetRegions() }) do
+        if region.GetObjectType and region:GetObjectType() == "FontString" then
+            t = region:GetText()
+            if t and t ~= "" then return t end
+        end
+    end
+end
+
+-- Naowh's "Add to Queue" button (visible one), found by its text.
+local function FindAddButton()
+    local f = EnumerateFrames()
+    local function Is(fr)
+        return fr ~= myBtn and fr:IsObjectType("Button") and fr:IsVisible() and ButtonText(fr) == LABEL
+    end
+    while f do
+        local ok, yes = pcall(Is, f)
+        if ok and yes then return f end
+        f = EnumerateFrames(f)
+    end
+end
+
+-- Recipe name (spell or result item, lower case) -> { prof, r }
+local function BuildIndex()
+    local nf = ns.Naowh()
+    if not (nf and nf.RecipeData) then return nil end
+    local idx = {}
+    for _, prof in ipairs(ns.PROFESSIONS) do
+        local data = nf.RecipeData[prof.id]
+        for _, r in ipairs(data and data.recipes or {}) do
+            if r.spell and r.item then
+                local sn = C_Spell.GetSpellName(r.spell)
+                local inm = C_Item.GetItemNameByID(r.item)
+                if sn then idx[sn:lower()] = idx[sn:lower()] or { prof = prof, r = r } end
+                if inm then idx[inm:lower()] = idx[inm:lower()] or { prof = prof, r = r } end
+            end
+        end
+    end
+    return idx
+end
+
+-- The recipe Naowh shows: the biggest text near the button that is a recipe name.
+local function ShownRecipe()
+    if not addBtn then return nil end
+    local root = addBtn:GetParent()
+    for _ = 1, 2 do
+        local up = root and root:GetParent()
+        if up and up ~= UIParent then root = up end
+    end
+    if not root then return nil end
+    local best, bestSize, bestName
+    local function Scan(frame, depth)
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region.GetObjectType and region:GetObjectType() == "FontString" and region:IsVisible() then
+                local t = region:GetText()
+                if t and t ~= "" and #t < 60 then
+                    t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                    local hit = nameIndex and nameIndex[t:lower()]
+                    if hit then
+                        local _, size = region:GetFont()
+                        size = size or 0
+                        if not best or size > bestSize then best, bestSize, bestName = hit, size, t end
+                    end
+                end
+            end
+        end
+        if depth < 5 then
+            for _, child in ipairs({ frame:GetChildren() }) do
+                if child:IsVisible() then Scan(child, depth + 1) end
+            end
+        end
+    end
+    Scan(root, 0)
+    return best, bestName
+end
+
+local function Paint()
+    if not myBtn then return end
+    local hit, name = ShownRecipe()
+    if not hit and name == nil and nameIndex then
+        nameIndex = BuildIndex()          -- item names may have loaded since
+        hit, name = ShownRecipe()
+    end
+    lastName = name
+    current = hit and ns.BuildRow(hit.prof, hit.r) or nil
+    fits = nil
+    if current then
+        fits = ns.RoundToStacks(current, (ns.CraftsThatFit(current, ns.MAX_CRAFTS)))
+    end
+    local ok = current and fits and fits > 0 and ns.Known(current.spell)
+    myBtn.text:SetText(fits and ("Queue bags full (%d)"):format(fits) or "Queue bags full")
+    myBtn:SetAlpha(ok and 1 or 0.45)
+end
+
+local function Attach(b)
+    if addBtn ~= b then
+        b:HookScript("OnShow", function() if addBtn == b and myBtn then myBtn:Show(); Paint() end end)
+    end
+    addBtn = b
+    if not myBtn then
+        myBtn = W.Button(b:GetParent(), "Queue bags full", 150, 22, function()
+            Paint()
+            local tag = "|cffffd200" .. ns.NAME .. ":|r "
+            if not current then
+                print(tag .. "could not tell which recipe is shown.")
+            elseif not ns.Known(current.spell) then
+                print(tag .. ("you don't know %s yet."):format(current.name or "this recipe"))
+            elseif not fits or fits < 1 then
+                print(tag .. "no room in your bags for even one craft.")
+            else
+                ns.QueueOnly(current, fits)
+            end
+        end)
+        myBtn:HookScript("OnEnter", function(self)
+            Paint()
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Queue bags full", 1, 1, 1)
+            GameTooltip:AddLine("Empties Naowh's Craft Queue and Shopping List, then queues as many of this recipe as fit in your free bag slots (reagents and results, 1 slot kept free), rounded down so the reagents come in full stacks.", 0.85, 0.85, 0.85, true)
+            if current then
+                GameTooltip:AddLine(("%s: %d crafts fit right now."):format(current.name or lastName or "?", fits or 0), 0.6, 0.8, 1, true)
+                if not ns.Known(current.spell) then GameTooltip:AddLine("You don't know this recipe yet.", 1, 0.4, 0.4, true) end
+            else
+                GameTooltip:AddLine("No recipe recognised in Naowh's window.", 1, 0.6, 0.2, true)
+            end
+            GameTooltip:Show()
+        end)
+        myBtn:HookScript("OnLeave", GameTooltip_Hide)
+        -- follow the shown recipe while the window is open
+        local acc = 0
+        myBtn:SetScript("OnUpdate", function(_, e)
+            acc = acc + e
+            if acc < 0.5 then return end
+            acc = 0
+            if not addBtn:IsVisible() then myBtn:Hide() return end
+            local _, name = ShownRecipe()
+            if name ~= lastName then Paint() end
+        end)
+    end
+    myBtn:SetParent(b:GetParent())
+    myBtn:ClearAllPoints()
+    myBtn:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -4)
+    myBtn:SetSize(math.max(150, b:GetWidth()), b:GetHeight() > 0 and b:GetHeight() or 22)
+    myBtn:SetFrameLevel(b:GetFrameLevel() + 1)
+    myBtn:Show()
+    Paint()
+end
+
+-- Look for Naowh's button when a profession window opens (a few tries while
+-- it builds itself).
+local tries = 0
+local ticker
+local function Look()
+    if addBtn and addBtn:IsVisible() then Attach(addBtn) return true end
+    if not ns.NaowhReady or not ns.NaowhReady() then return false end
+    nameIndex = nameIndex or BuildIndex()
+    local b = FindAddButton()
+    if b then Attach(b) return true end
+    return false
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "TRADE_SKILL_SHOW", "BAG_UPDATE_DELAYED" }) do pcall(ev.RegisterEvent, ev, e) end
+ev:SetScript("OnEvent", function(_, e)
+    if e == "BAG_UPDATE_DELAYED" then
+        if myBtn and myBtn:IsVisible() then Paint() end
+        return
+    end
+    if ticker then ticker:Cancel() end
+    tries = 0
+    ticker = C_Timer.NewTicker(0.3, function(self)
+        tries = tries + 1
+        if Look() or tries >= 10 then self:Cancel(); ticker = nil end
+    end)
+end)
+
+-- /dcq: look again by hand (e.g. if Naowh's window opened without the event)
+SLASH_DESTROZAQUEUEBAGS1 = "/dcq"
+SlashCmdList.DESTROZAQUEUEBAGS = function()
+    if Look() then
+        print(("|cffffd200%s:|r Queue bags full attached%s."):format(ns.NAME,
+            lastName and (" - recipe: " .. lastName) or " - no recipe recognised yet"))
+    else
+        print(("|cffffd200%s:|r Naowh's \"%s\" button not found - open the profession window first."):format(ns.NAME, LABEL))
+    end
+end

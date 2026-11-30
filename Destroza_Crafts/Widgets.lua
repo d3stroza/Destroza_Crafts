@@ -211,6 +211,7 @@ function W.Check(parent, label, get, set, tip, icon)
     end
     text:SetPoint("RIGHT", sw, "LEFT", -6, 0)
     text:SetText(label)
+    row.label = text
 
     local p = get() and 1 or 0          -- 0 = off, 1 = on (animated in between)
     local target = p
@@ -506,6 +507,206 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
         Paint(get())
     end
     Tip(s, label, tip, holder)
+    holder:Update()
+    return holder
+end
+
+
+-------------------------------------------------------------------------------
+-- Range slider: one track, two handles (from / to).
+-- W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
+--   get() -> from, to        set(from, to)
+--   opts.minGap (default 1): smallest distance between the handles
+--   opts.marker() -> value or nil: a small tick on the track (e.g. your skill)
+--   opts.markerTip: tooltip line for the tick
+-- Drag a handle (or click the track: the nearer handle jumps there), mouse
+-- wheel moves the target, click a number to type it. holder:Update() repaints.
+-------------------------------------------------------------------------------
+function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
+    opts = opts or {}
+    local gap = opts.minGap or 1
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetHeight(40)
+    holder.SetActiveWhen = SetActiveWhen
+
+    local name = W.Text(holder, 11, 0.9)
+    name:SetPoint("TOPLEFT", 0, 0)
+    name:SetText(label)
+
+    -- "from -> to", each number an edit box
+    local function NumBox(anchorFn)
+        local box = CreateFrame("EditBox", nil, holder)
+        box:SetSize(34, 16)
+        box:SetAutoFocus(false)
+        box:SetJustifyH("CENTER")
+        box:SetFont(W.FontPath(), 11, "")
+        box:SetTextColor(1, 1, 1, 1)
+        box:SetMaxLetters(3)
+        box:SetNumeric(true)
+        local bg = box:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0, 0, 0, 0.6)
+        bg:Hide()
+        box.bg = bg
+        anchorFn(box)
+        return box
+    end
+    local toBox = NumBox(function(b) b:SetPoint("TOPRIGHT", 4, 2) end)
+    local arrow = W.Text(holder, 11, 0.6)
+    arrow:SetPoint("RIGHT", toBox, "LEFT", 0, 0)
+    arrow:SetText("->")
+    local fromBox = NumBox(function(b) b:SetPoint("RIGHT", arrow, "LEFT", 0, 0) end)
+    name:SetPoint("RIGHT", fromBox, "LEFT", -6, 0)
+
+    local track = CreateFrame("Frame", nil, holder)
+    track:SetPoint("BOTTOMLEFT", 4, 6)
+    track:SetPoint("BOTTOMRIGHT", -4, 6)
+    track:SetHeight(14)
+    track:EnableMouse(true)
+    track:EnableMouseWheel(true)
+    local bar = track:CreateTexture(nil, "BACKGROUND")
+    bar:SetColorTexture(1, 1, 1, 0.16)
+    bar:SetPoint("LEFT")
+    bar:SetPoint("RIGHT")
+    bar:SetHeight(4)
+    local fill = track:CreateTexture(nil, "ARTWORK")
+    fill:SetHeight(4)
+    local mark = track:CreateTexture(nil, "ARTWORK", nil, 2)
+    mark:SetSize(2, 12)
+    mark:SetColorTexture(1, 0.82, 0, 0.9)
+    local thumbs = {}
+    for i = 1, 2 do
+        local t = track:CreateTexture(nil, "OVERLAY")
+        t:SetSize(8, 14)
+        t:SetColorTexture(1, 1, 1, 1)
+        thumbs[i] = t
+    end
+
+    local from, to = get()
+    local function X(v)
+        local w = track:GetWidth()
+        return (maxV > minV) and w * (v - minV) / (maxV - minV) or 0
+    end
+    local function Paint()
+        local r, g, b = W.Accent()
+        fill:SetColorTexture(r, g, b, 0.75)
+        local x1, x2 = X(from), X(to)
+        fill:ClearAllPoints()
+        fill:SetPoint("LEFT", track, "LEFT", x1, 0)
+        fill:SetWidth(math.max(1, x2 - x1))
+        thumbs[1]:ClearAllPoints()
+        thumbs[1]:SetPoint("CENTER", track, "LEFT", x1, 0)
+        thumbs[2]:ClearAllPoints()
+        thumbs[2]:SetPoint("CENTER", track, "LEFT", x2, 0)
+        if not fromBox:HasFocus() then fromBox:SetText(tostring(from)) end
+        if not toBox:HasFocus() then toBox:SetText(tostring(to)) end
+        local m = opts.marker and opts.marker()
+        if m and m >= minV and m <= maxV then
+            mark:ClearAllPoints()
+            mark:SetPoint("CENTER", track, "LEFT", X(m), 0)
+            mark:Show()
+        else
+            mark:Hide()
+        end
+    end
+
+    local function Clamp(v) return math.max(minV, math.min(maxV, math.floor(v + 0.5))) end
+    local function Apply(which, v)
+        v = Clamp(v)
+        local f, t = from, to
+        if which == 1 then
+            f = math.min(v, maxV - gap)
+            if t < f + gap then t = f + gap end
+        else
+            t = math.max(v, minV + gap)
+            if f > t - gap then f = t - gap end
+        end
+        if f == from and t == to then return end
+        from, to = f, t
+        Paint()
+        set(from, to)
+    end
+
+    local function CursorValue()
+        local x = GetCursorPosition() / track:GetEffectiveScale()
+        local left, w = track:GetLeft() or 0, math.max(1, track:GetWidth())
+        return minV + (x - left) / w * (maxV - minV)
+    end
+    local dragging
+    track:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or holder.inactive then return end
+        local v = CursorValue()
+        -- the nearer handle; on a tie the one that can move that way
+        local d1, d2 = math.abs(v - from), math.abs(v - to)
+        dragging = (d1 < d2 or (d1 == d2 and v < from)) and 1 or 2
+        Apply(dragging, v)
+        self:SetScript("OnUpdate", function() if dragging then Apply(dragging, CursorValue()) end end)
+    end)
+    track:SetScript("OnMouseUp", function(self)
+        dragging = nil
+        self:SetScript("OnUpdate", nil)
+    end)
+    track:SetScript("OnHide", function(self)
+        dragging = nil
+        self:SetScript("OnUpdate", nil)
+    end)
+    track:SetScript("OnMouseWheel", function(_, d)
+        if holder.inactive then return end
+        if IsShiftKeyDown() then Apply(1, from + d) else Apply(2, to + d) end
+    end)
+    track:SetScript("OnSizeChanged", Paint)
+    track:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(label, 1, 1, 1)
+        if tip then GameTooltip:AddLine(tip, 0.85, 0.85, 0.85, true) end
+        GameTooltip:AddLine("Drag a handle or click the bar. Mouse wheel: target (Shift: start).", 0.85, 0.85, 0.85, true)
+        local m = opts.marker and opts.marker()
+        if m and opts.markerTip then GameTooltip:AddLine(opts.markerTip:format(m), 1, 0.82, 0, true) end
+        if holder.inactive and holder.inactiveReason then
+            GameTooltip:AddLine(holder.inactiveReason, 1, 0.6, 0.2, true)
+        end
+        GameTooltip:Show()
+    end)
+    track:SetScript("OnLeave", GameTooltip_Hide)
+
+    for i, box in ipairs({ fromBox, toBox }) do
+        box:SetScript("OnEditFocusGained", function(self) self.bg:Show(); self:HighlightText() end)
+        box:SetScript("OnEditFocusLost", function(self) self.bg:Hide(); Paint() end)
+        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnEnterPressed", function(self)
+            local v = tonumber(self:GetText() or "")
+            self:ClearFocus()
+            if v then Apply(i, v) end
+            Paint()
+        end)
+        box:SetScript("OnEnter", function(self)
+            if self:HasFocus() then return end
+            self:SetTextColor(W.Accent())
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(i == 1 and "Start" or "Target", 1, 1, 1)
+            GameTooltip:AddLine("Click to type a value, Enter to apply.", 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        box:SetScript("OnLeave", function(self)
+            self:SetTextColor(1, 1, 1, 1)
+            GameTooltip_Hide()
+        end)
+    end
+
+    Tip(holder, label, tip)
+    function holder:OnActiveChanged(on)
+        self:EnableMouse(not on)
+        track:EnableMouse(on)
+        track:EnableMouseWheel(on)
+        fromBox:EnableMouse(on)
+        toBox:EnableMouse(on)
+        if not on then fromBox:ClearFocus(); toBox:ClearFocus() end
+    end
+    function holder:Update()
+        ApplyActive(self)
+        from, to = get()
+        Paint()
+    end
     holder:Update()
     return holder
 end
