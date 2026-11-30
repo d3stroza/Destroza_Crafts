@@ -342,8 +342,37 @@ local function OnCooldownList(spell)
     return cds and cds[spell] and true or false
 end
 
+-- Naowh's favorite recipes (the star in its profession window), kept per
+-- character by spell ID.
+function ns.IsFavorite(spell)
+    local nf = _G.NaowhForever
+    local F = nf and nf.ProfFavorites
+    if not (F and F.Store) then return false end
+    local ok, store = pcall(F.Store)
+    return ok and type(store) == "table" and store[spell] == true or false
+end
+function ns.HasFavorites()
+    local nf = _G.NaowhForever
+    return nf and nf.ProfFavorites and nf.ProfFavorites.Store and true or false
+end
+
+-- Starring or un-starring a recipe redraws the list (only while the option is on).
+local favHook = CreateFrame("Frame")
+favHook:RegisterEvent("PLAYER_LOGIN")
+favHook:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    local nf = _G.NaowhForever
+    local F = nf and nf.ProfFavorites
+    if F and F.Toggle then
+        hooksecurefunc(F, "Toggle", function()
+            if ns.db and ns.db.favoritesOnly and ns.QueueRefresh then ns.QueueRefresh("favorite changed") end
+        end)
+    end
+end)
+
 local function PreFilter(prof, r, db, roster)
     if OnCooldownList(r.spell) then return false end
+    if db.favoritesOnly and not ns.IsFavorite(r.spell) then return false end
     if not (db.learnedOnly or db.skillOnly) then return true end
     local need = r.skill or 0
     if not db.countAlts then

@@ -817,6 +817,9 @@ local function BuildSidebar(side)
 
     Head("Recipes")
     Check("Learned recipes only", "learnedOnly", "Off: every recipe in Naowh's database, learned or not. With Count all my characters: learned by any of them.")
+    Check("Naowh favorites only", "favoritesOnly",
+        "Only recipes you starred as favorite in Naowh's profession window (the star next to the recipe name). Favorites are per character. All other filters still apply.")
+        :SetActiveWhen(ns.HasFavorites, "Inactive: Naowh's Professions module (NaowhForever_Professions) is not loaded.")
     Check("Only what my skill allows", "skillOnly", "Hide recipes that need more skill than you have.")
     Check("Merchant reagents only", "vendorOnly", "Only crafts whose reagents all come from a merchant: no risk, any amount.")
     Check("Buy reagents on the AH", "useAH", "Off: only merchant prices count; reagents without one show as unpriced.")
@@ -1622,7 +1625,7 @@ local function BuildList(list)
     -- "No craft passes the filters": one click back to the default filters
     emptyText.reset = W.Button(body, "Reset filters", 130, 24, function()
         local D = ns.DEFAULTS or {}
-        for _, k in ipairs({ "learnedOnly", "skillOnly", "vendorOnly", "hideLoss", "hideUnpriced",
+        for _, k in ipairs({ "learnedOnly", "favoritesOnly", "skillOnly", "vendorOnly", "hideLoss", "hideUnpriced",
             "useAH", "minProfit", "minROI" }) do
             if D[k] ~= nil then ns.db[k] = D[k] end
         end

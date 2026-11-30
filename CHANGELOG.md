@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.17.0
+- New option under Recipes: "Naowh favorites only" (off by default). The list only shows recipes you starred as favorite in Naowh's profession window; starring or un-starring a recipe updates the list right away. Favorites are per character, as in Naowh. Reset filters turns it off again.
+
 ## v1.16.1
 - Profession window buttons now say what the number is ("Bags full: 320 crafts", "Iron Oven 15 min: 295 crafts") and grow with their label, so the text no longer runs past the edge.
 
