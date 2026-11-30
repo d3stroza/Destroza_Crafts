@@ -889,6 +889,9 @@ local function BuildSidebar(side)
         "On: a click queues the craft in Naowh's Craft Queue, which puts the missing materials on the Shopping List itself. Off: only the materials go on the Shopping List. The queue belongs to the character you are logged in on.")
     Check("Respect free bag space", "bagSpaceLimit",
         "Never add more crafts than fit in your free bag slots (all reagents plus the results).")
+    Slider("Iron Oven safety net", "ovenBuffer", 0, 20, 1, function(v) return v .. (v == 1 and " craft" or " crafts") end,
+        "Queue Iron Oven 15 min (in the profession window, under Queue bags full): this many crafts fewer than fit in 15 minutes, so you have time to place the oven and start cooking. 5 crafts = about 15 sec at a 3 sec cast.",
+        "Interface\\Icons\\INV_Misc_Food_15")
     AdvHead("Best for you now")
     Check("Top pick by planned time", "topPickTime",
         "Off (default): the top pick is the craft with the most profit for a bag full of crafts - what a right-click on Queue adds. On: the most profit in the planned crafting time.")

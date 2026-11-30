@@ -5,8 +5,11 @@ local _, ns = ...
 local W = ns.W
 
 local LABEL = "Add to Queue"
-local addBtn, myBtn, nameIndex
+local addBtn, myBtn, ovenBtn, nameIndex
 local lastName, current, fits
+local ovenN, ovenWanted            -- Iron Oven: crafts queued / crafts the time allows
+local OVEN_SECONDS = 15 * 60       -- an Iron Oven stands for 15 minutes
+local COOKING = 185
 
 -- Text on a button, whatever way it was made.
 local function ButtonText(b)
@@ -110,11 +113,45 @@ local function Paint()
     local ok = current and fits and fits > 0 and ns.Known(current.spell)
     myBtn.text:SetText(fits and ("Queue bags full (%d)"):format(fits) or "Queue bags full")
     myBtn:SetAlpha(ok and 1 or 0.45)
+    -- Iron Oven: cooking only - as many crafts as fit in 15 minutes, minus the buffer
+    ovenN, ovenWanted = nil, nil
+    local cooking = current and current.prof and current.prof.id == COOKING
+    if ovenBtn then
+        ovenBtn:SetShown(cooking and addBtn and addBtn:IsVisible() or false)
+        if cooking and current.cast then
+            local byTime = math.floor(OVEN_SECONDS / current.cast) - (ns.db.ovenBuffer or 5)
+            ovenWanted = math.max(0, math.min(byTime, ns.MAX_CRAFTS))
+            ovenN = ovenWanted > 0 and (ns.CraftsThatFit(current, ovenWanted)) or 0
+        end
+        local okOven = ovenN and ovenN > 0 and ns.Known(current.spell)
+        ovenBtn.text:SetText(ovenN and ("Queue Iron Oven 15 min (%d)"):format(ovenN) or "Queue Iron Oven 15 min")
+        ovenBtn:SetAlpha(okOven and 1 or 0.45)
+    end
+end
+
+local function OvenClick()
+    Paint()
+    local tag = "|cffffd200" .. ns.NAME .. ":|r "
+    if not current then
+        print(tag .. "could not tell which recipe is shown.")
+    elseif not ns.Known(current.spell) then
+        print(tag .. ("you don't know %s yet."):format(current.name or "this recipe"))
+    elseif not current.cast then
+        print(tag .. "no cast time known for this recipe.")
+    elseif not ovenN or ovenN < 1 then
+        print(tag .. "no room in your bags for even one craft.")
+    else
+        ns.QueueOnly(current, ovenN)
+        if ovenWanted and ovenN < ovenWanted then
+            print(tag .. ("only %d of %d crafts fit in your bags - the oven will outlast them."):format(ovenN, ovenWanted))
+        end
+    end
 end
 
 local function Attach(b)
     if addBtn ~= b then
         b:HookScript("OnShow", function() if addBtn == b and myBtn then myBtn:Show(); Paint() end end)
+        b:HookScript("OnHide", function() if addBtn == b and ovenBtn then ovenBtn:Hide() end end)
     end
     addBtn = b
     if not myBtn then
@@ -145,13 +182,30 @@ local function Attach(b)
             GameTooltip:Show()
         end)
         myBtn:HookScript("OnLeave", GameTooltip_Hide)
+        ovenBtn = W.Button(b:GetParent(), "Queue Iron Oven 15 min", 150, 22, OvenClick)
+        ovenBtn:HookScript("OnEnter", function(self)
+            Paint()
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Queue Iron Oven 15 min", 1, 1, 1)
+            GameTooltip:AddLine(("Empties Naowh's Craft Queue and Shopping List, then queues as many of this cooking recipe as you can cook in the 15 minutes an Iron Oven stands, minus %d crafts as a safety net so you have time to start. Never more than fit in your bags. The buffer is under Vendor Crafts > Advanced."):format(ns.db.ovenBuffer or 5), 0.85, 0.85, 0.85, true)
+            if current and current.cast then
+                GameTooltip:AddLine(("%.1f sec per craft: %d crafts in 15 min, %d after the buffer."):format(
+                    current.cast, math.floor(OVEN_SECONDS / current.cast), ovenWanted or 0), 0.6, 0.8, 1, true)
+                if ovenN and ovenWanted and ovenN < ovenWanted then
+                    GameTooltip:AddLine(("Only %d fit in your bags."):format(ovenN), 1, 0.6, 0.2, true)
+                end
+                if current.rod then GameTooltip:AddLine("Counted with Cookie's Stirring Rod (25% faster).", 0.6, 0.8, 1, true) end
+            end
+            GameTooltip:Show()
+        end)
+        ovenBtn:HookScript("OnLeave", GameTooltip_Hide)
         -- follow the shown recipe while the window is open
         local acc = 0
         myBtn:SetScript("OnUpdate", function(_, e)
             acc = acc + e
             if acc < 0.5 then return end
             acc = 0
-            if not addBtn:IsVisible() then myBtn:Hide() return end
+            if not addBtn:IsVisible() then myBtn:Hide(); ovenBtn:Hide() return end
             local _, name = ShownRecipe()
             if name ~= lastName then Paint() end
         end)
@@ -162,6 +216,11 @@ local function Attach(b)
     myBtn:SetSize(math.max(150, b:GetWidth()), b:GetHeight() > 0 and b:GetHeight() or 22)
     myBtn:SetFrameLevel(b:GetFrameLevel() + 1)
     myBtn:Show()
+    ovenBtn:SetParent(b:GetParent())
+    ovenBtn:ClearAllPoints()
+    ovenBtn:SetPoint("TOPRIGHT", myBtn, "BOTTOMRIGHT", 0, -4)
+    ovenBtn:SetSize(myBtn:GetWidth(), myBtn:GetHeight())
+    ovenBtn:SetFrameLevel(b:GetFrameLevel() + 1)
     Paint()
 end
 

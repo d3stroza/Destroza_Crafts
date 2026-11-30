@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.16.0
+- New in Naowh's profession window, under Queue bags full: "Queue Iron Oven 15 min (N)" for cooking recipes. Empties Naowh's Craft Queue and Shopping List, then queues as many crafts as you can cook in the 15 minutes an Iron Oven stands, minus a safety net (default 5 crafts) so you have time to start. Never more than fit in your bags; counts Cookie's Stirring Rod when it is on.
+- New option under Vendor Crafts > Advanced > On click: Iron Oven safety net (0-20 crafts, default 5).
+
 ## v1.15.0
 - New option under Advanced: Cookie's Stirring Rod (with the item's icon). On: cooking crafts count as 25% faster, so their gold per hour and the crafts in the planned time go up. The row tooltip notes "Stirring Rod" next to the time per craft.
 - The option is greyed out when none of your characters can use wands (Mage, Priest, Warlock).
