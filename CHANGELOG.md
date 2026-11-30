@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.16.1
+- Profession window buttons now say what the number is ("Bags full: 320 crafts", "Iron Oven 15 min: 295 crafts") and grow with their label, so the text no longer runs past the edge.
+
 ## v1.16.0
 - New in Naowh's profession window, under Queue bags full: "Queue Iron Oven 15 min (N)" for cooking recipes. Empties Naowh's Craft Queue and Shopping List, then queues as many crafts as you can cook in the 15 minutes an Iron Oven stands, minus a safety net (default 5 crafts) so you have time to start. Never more than fit in your bags; counts Cookie's Stirring Rod when it is on.
 - New option under Vendor Crafts > Advanced > On click: Iron Oven safety net (0-20 crafts, default 5).

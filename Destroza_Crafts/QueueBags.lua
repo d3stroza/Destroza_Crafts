@@ -111,7 +111,7 @@ local function Paint()
         fits = ns.RoundToStacks(current, (ns.CraftsThatFit(current, ns.MAX_CRAFTS)))
     end
     local ok = current and fits and fits > 0 and ns.Known(current.spell)
-    myBtn.text:SetText(fits and ("Queue bags full (%d)"):format(fits) or "Queue bags full")
+    myBtn.text:SetText(fits and ("Bags full: %d crafts"):format(fits) or "Queue bags full")
     myBtn:SetAlpha(ok and 1 or 0.45)
     -- Iron Oven: cooking only - as many crafts as fit in 15 minutes, minus the buffer
     ovenN, ovenWanted = nil, nil
@@ -124,9 +124,14 @@ local function Paint()
             ovenN = ovenWanted > 0 and (ns.CraftsThatFit(current, ovenWanted)) or 0
         end
         local okOven = ovenN and ovenN > 0 and ns.Known(current.spell)
-        ovenBtn.text:SetText(ovenN and ("Queue Iron Oven 15 min (%d)"):format(ovenN) or "Queue Iron Oven 15 min")
+        ovenBtn.text:SetText(ovenN and ("Iron Oven 15 min: %d crafts"):format(ovenN) or "Queue Iron Oven 15 min")
         ovenBtn:SetAlpha(okOven and 1 or 0.45)
     end
+    -- both buttons as wide as the longer label needs (never narrower than Add to Queue)
+    local w = math.max(150, addBtn and addBtn:GetWidth() or 0, myBtn.text:GetStringWidth() + 20,
+        ovenBtn and ovenBtn:IsShown() and (ovenBtn.text:GetStringWidth() + 20) or 0)
+    myBtn:SetWidth(w)
+    if ovenBtn then ovenBtn:SetWidth(w) end
 end
 
 local function OvenClick()
@@ -213,13 +218,13 @@ local function Attach(b)
     myBtn:SetParent(b:GetParent())
     myBtn:ClearAllPoints()
     myBtn:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -4)
-    myBtn:SetSize(math.max(150, b:GetWidth()), b:GetHeight() > 0 and b:GetHeight() or 22)
+    myBtn:SetHeight(b:GetHeight() > 0 and b:GetHeight() or 22)
     myBtn:SetFrameLevel(b:GetFrameLevel() + 1)
     myBtn:Show()
     ovenBtn:SetParent(b:GetParent())
     ovenBtn:ClearAllPoints()
     ovenBtn:SetPoint("TOPRIGHT", myBtn, "BOTTOMRIGHT", 0, -4)
-    ovenBtn:SetSize(myBtn:GetWidth(), myBtn:GetHeight())
+    ovenBtn:SetHeight(myBtn:GetHeight())
     ovenBtn:SetFrameLevel(b:GetFrameLevel() + 1)
     Paint()
 end
