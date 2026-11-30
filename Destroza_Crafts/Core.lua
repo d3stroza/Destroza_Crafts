@@ -37,7 +37,7 @@ local DEFAULTS = {
     scanWarnHours = 24,
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
     cookExtra = 0,
-    ovenBuffer = 5,          -- Queue Iron Oven 15 min: crafts kept back so you have time to start
+    ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
     stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes
     vendorDiscount = 10,
     factionDiscount = 0,     -- % off merchant prices from reputation (Honored = 10%)     -- % off merchant prices (Legacy talent Bartering, 2/2 = 10%)           -- % chance of an extra cooking result (Legacy talent Master Chef)
@@ -373,6 +373,12 @@ f:SetScript("OnEvent", function(_, event, name)
         ns.db = Destroza_VendorCraftsDB
         -- Master Chef comes in 5 ranks of 10%: snap older saved values onto a rank.
         ns.db.cookExtra = math.min(50, math.floor((ns.db.cookExtra or 0) / 10 + 0.5) * 10)
+        -- Iron Oven safety net: the default went from 5 to 10 crafts (1.17.1);
+        -- move a still-untouched old default over once.
+        if not ns.db.ovenBuffer10 then
+            if ns.db.ovenBuffer == 5 then ns.db.ovenBuffer = 10 end
+            ns.db.ovenBuffer10 = true
+        end
         -- Bartering: 2 ranks of 5%.
         ns.db.vendorDiscount = math.min(10, math.floor((ns.db.vendorDiscount or 0) / 5 + 0.5) * 5)
         ns.db.factionDiscount = (ns.db.factionDiscount or 0) >= 5 and 10 or 0

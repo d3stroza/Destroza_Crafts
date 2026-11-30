@@ -119,7 +119,7 @@ local function Paint()
     if ovenBtn then
         ovenBtn:SetShown(cooking and addBtn and addBtn:IsVisible() or false)
         if cooking and current.cast then
-            local byTime = math.floor(OVEN_SECONDS / current.cast) - (ns.db.ovenBuffer or 5)
+            local byTime = math.floor(OVEN_SECONDS / current.cast) - (ns.db.ovenBuffer or 10)
             ovenWanted = math.max(0, math.min(byTime, ns.MAX_CRAFTS))
             ovenN = ovenWanted > 0 and (ns.CraftsThatFit(current, ovenWanted)) or 0
         end
@@ -192,7 +192,7 @@ local function Attach(b)
             Paint()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine("Queue Iron Oven 15 min", 1, 1, 1)
-            GameTooltip:AddLine(("Empties Naowh's Craft Queue and Shopping List, then queues as many of this cooking recipe as you can cook in the 15 minutes an Iron Oven stands, minus %d crafts as a safety net so you have time to start. Never more than fit in your bags. The buffer is under Vendor Crafts > Advanced."):format(ns.db.ovenBuffer or 5), 0.85, 0.85, 0.85, true)
+            GameTooltip:AddLine(("Empties Naowh's Craft Queue and Shopping List, then queues as many of this cooking recipe as you can cook in the 15 minutes an Iron Oven stands, minus %d crafts as a safety net so you have time to start. Never more than fit in your bags. The buffer is under Vendor Crafts > Advanced."):format(ns.db.ovenBuffer or 10), 0.85, 0.85, 0.85, true)
             if current and current.cast then
                 GameTooltip:AddLine(("%.1f sec per craft: %d crafts in 15 min, %d after the buffer."):format(
                     current.cast, math.floor(OVEN_SECONDS / current.cast), ovenWanted or 0), 0.6, 0.8, 1, true)

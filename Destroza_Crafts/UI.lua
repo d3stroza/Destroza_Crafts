@@ -893,7 +893,7 @@ local function BuildSidebar(side)
     Check("Respect free bag space", "bagSpaceLimit",
         "Never add more crafts than fit in your free bag slots (all reagents plus the results).")
     Slider("Iron Oven safety net", "ovenBuffer", 0, 20, 1, function(v) return v .. (v == 1 and " craft" or " crafts") end,
-        "Queue Iron Oven 15 min (in the profession window, under Queue bags full): this many crafts fewer than fit in 15 minutes, so you have time to place the oven and start cooking. 5 crafts = about 15 sec at a 3 sec cast.",
+        "Queue Iron Oven 15 min (in the profession window, under Queue bags full): this many crafts fewer than fit in 15 minutes, so you have time to place the oven and start cooking. Default 10 crafts = about 30 sec at a 3 sec cast.",
         "Interface\\Icons\\INV_Misc_Food_15")
     AdvHead("Best for you now")
     Check("Top pick by planned time", "topPickTime",

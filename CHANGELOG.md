@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.17.1
+- Iron Oven safety net: default raised from 5 to 10 crafts (about 30 sec at a 3 sec cast); 15 sec was too tight in practice. If you still had the old default of 5, it moves to 10 once.
+
 ## v1.17.0
 - New option under Recipes: "Naowh favorites only" (off by default). The list only shows recipes you starred as favorite in Naowh's profession window; starring or un-starring a recipe updates the list right away. Favorites are per character, as in Naowh. Reset filters turns it off again.
 
