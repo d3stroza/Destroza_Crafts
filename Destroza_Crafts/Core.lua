@@ -38,6 +38,8 @@ local DEFAULTS = {
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
     cookExtra = 0,
     ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
+    ignoredRecipes = {},     -- Vendor Crafts: [spell] = true, hidden (right-click > Ignore)
+    showIgnoredRecipes = false,
     stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes
     vendorDiscount = 10,
     factionDiscount = 0,     -- % off merchant prices from reputation (Honored = 10%)     -- % off merchant prices (Legacy talent Bartering, 2/2 = 10%)           -- % chance of an extra cooking result (Legacy talent Master Chef)
@@ -76,6 +78,8 @@ local DEFAULTS = {
         learnedOnly = false, -- only crafts one of my characters knows
         showAll = false,     -- also professions none of my characters has
         hideLoss = false,
+        ignore = {},         -- [spell] = true: hidden (right-click > Ignore)
+        showIgnored = false,
         vendorIfBetter = true,
         minListed = 5,       -- the AH price counts only with this many listings of the result
         chars = {},          -- [guid] = { cd = { [group] = expiry }, shaker = true }
@@ -371,7 +375,7 @@ f:SetScript("OnEvent", function(_, event, name)
                 "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
-                "tm.chars", "tm.cdLength",
+                "tm.chars", "tm.cdLength", "tm.ignore",
                 "portfolio.fav", "portfolio.ignore", "portfolio.lastPrice", "portfolio.firstSeen", "portfolio.snaps", "portfolio.exclude",
                 "portfolio.session", "portfolio.lastScan",
                 "su.done", "su.overrides" },

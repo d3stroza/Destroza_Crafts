@@ -372,6 +372,7 @@ end)
 
 local function PreFilter(prof, r, db, roster)
     if OnCooldownList(r.spell) then return false end
+    if db.ignoredRecipes and db.ignoredRecipes[r.spell] and not db.showIgnoredRecipes then return false end
     if db.favoritesOnly and not ns.IsFavorite(r.spell) then return false end
     if not (db.learnedOnly or db.skillOnly) then return true end
     local need = r.skill or 0

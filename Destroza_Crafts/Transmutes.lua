@@ -264,7 +264,7 @@ function T.Compute()
                 if c.state == "ready" or c.state == "cooldown" then known = true end
             end
             local keep = p and (not s.learnedOnly or known) and (not s.hideLoss or not p.profit or p.profit > 0)
-                and (s.showAll or anyone or known)
+                and (s.showAll or anyone or known) and (s.showIgnored or not s.ignore[e.spell])
             if keep then
                 local row = { e = e, p = p, chars = chars, known = known }
                 if e.group then
@@ -423,6 +423,9 @@ local function Paint()
             line.icon:SetTexture((e.item and C_Item.GetItemIconByID(e.item)) or C_Spell.GetSpellTexture(e.spell) or 134400)
             local name = EntryName(e)
             if p.made > 1 then name = name .. (" |cffbbbbbb(x%d)|r"):format(p.made) end
+            local ignored = db().ignore[e.spell]
+            if ignored then name = name .. " |cff888888IGNORED|r" end
+            line:SetAlpha(ignored and 0.5 or 1)
             c.name:SetText(name)
             local prof = ns.PROF_BY_ID[e.profID]
             c.prof:SetText((prof and prof.name or "?") .. " |cffbbbbbb" .. e.skill .. "|r")
@@ -539,7 +542,7 @@ local function RowTooltip(line)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Left-click: materials for \"Crafts per left-click\" (Craft Queue or Shopping List, as on the Vendor Crafts tab)", 0.6, 0.8, 1, true)
-    GameTooltip:AddLine(e.group and "Right-click: one craft (it has a cooldown)" or "Right-click: as many as fit in your bags", 0.6, 0.8, 1, true)
+    GameTooltip:AddLine("Right-click: menu (one craft / bags full, ignore, link)", 0.6, 0.8, 1, true)
     GameTooltip:Show()
 end
 
@@ -574,6 +577,7 @@ local function BuildSidebar(side)
     Check("Also without the profession", "showAll",
         "Also crafts of professions none of your characters has - to see what a new profession would earn.")
     Check("Hide losses", "hideLoss", "Hide crafts whose result brings less than the reagents cost.")
+    Check("Ignored crafts", "showIgnored", "Also list crafts you ignored (right-click a row > Ignore), greyed out.")
 
     Head("Selling")
     Check("Vendor if it pays more", "vendorIfBetter", "Count the vendor price when it beats the AH price after the cut.")
@@ -712,6 +716,25 @@ local function BuildList(list)
             if IsShiftKeyDown() and row.e.item then
                 local _, link = C_Item.GetItemInfo(row.e.item)
                 if link then ChatEdit_InsertLink(link) end
+                return
+            end
+            if button == "RightButton" then
+                local e = row.e
+                local ign = db().ignore[e.spell]
+                local link = e.item and select(2, C_Item.GetItemInfo(e.item))
+                GameTooltip:Hide()
+                W.OpenMenu(EntryName(e), {
+                    { text = ("Materials for %d craft%s"):format(ns.db.craftsPerClick or 1, (ns.db.craftsPerClick or 1) == 1 and "" or "s"),
+                      func = function() Shop(row, "LeftButton") end, tip = "Same as a left-click: \"Crafts per left-click\" from the Vendor Crafts tab." },
+                    { text = e.group and "Materials for one craft (cooldown)" or "Materials for bags full",
+                      func = function() Shop(row, "RightButton") end,
+                      tip = e.group and "It has a cooldown: one craft at a time." or "As many crafts as fit in your bags." },
+                    { text = ign and "Stop ignoring" or "Ignore", func = function()
+                        if ign then db().ignore[e.spell] = nil else db().ignore[e.spell] = true end
+                        QueueRefresh()
+                    end, tip = "Ignored crafts leave the list. Show > Ignored crafts lists them again." },
+                    { text = "Link in chat", disabled = not link, func = function() ChatEdit_InsertLink(link) end },
+                })
                 return
             end
             Shop(row, button)

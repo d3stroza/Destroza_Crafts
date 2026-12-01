@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.19.0
+- Right-click on a row now opens a menu instead of running an action, on every tab with a list:
+  - Vendor Crafts: queue bags full, queue an amount (1 stack, half the bags, planned time, own number), ignore / stop ignoring the recipe, link in chat.
+  - Skill-Up Crafts: alternatives for the step, queue the step, its materials on the Shopping List, where to learn it, link in chat; finished steps: clear them; training rows: where to train, waypoint.
+  - Transmutes: materials for the "crafts per left-click" or bags full (one craft for cooldowns), ignore / stop ignoring, link in chat.
+  - Portfolio uses the same menu.
+- Ignore recipes on Vendor Crafts (also out of the top pick and the auction house top 3) and crafts on Transmutes. New switches "Show ignored recipes" / "Ignored crafts" list them again, greyed out.
+- Left-clicks work as before.
+
 ## v1.18.5
 - Portfolio: weapons and armor are left out by default (new switch Show > "Gear (weapons, armor)"). Bind-on-pickup, quest and account-bound items never count.
 

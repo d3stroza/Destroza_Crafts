@@ -1653,7 +1653,7 @@ local function RowTooltip(line)
     if s.done then
         GameTooltip:AddLine("Finished", 0.25, 1, 0.25)
         GameTooltip:AddLine("You crafted past this step already.", 0.85, 0.85, 0.85, true)
-        GameTooltip:AddLine("Right-click: clear the finished steps", 0.6, 0.8, 1)
+        GameTooltip:AddLine("Right-click: menu (clear the finished steps)", 0.6, 0.8, 1)
         GameTooltip:Show()
         return
     end
@@ -1717,7 +1717,7 @@ local function RowTooltip(line)
         GameTooltip:AddLine("Missing: " .. table.concat(names, ", "), 1, 0.35, 0.35, true)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Click: alternatives for this step", 0.6, 0.8, 1)
+    GameTooltip:AddLine("Click: alternatives for this step   Right-click: menu", 0.6, 0.8, 1)
     GameTooltip:Show()
 end
 
@@ -2087,15 +2087,40 @@ local function BuildList(list)
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         line:SetScript("OnClick", function(self, button)
+            local step = self.step
             if button == "RightButton" then
-                if self.step and self.step.done then
-                    SU.ClearDone(SU.profID)
-                    GameTooltip:Hide()
-                    Paint()
+                if not step then return end
+                GameTooltip:Hide()
+                if step.done then
+                    W.OpenMenu("Finished step", {
+                        { text = "Clear the finished steps", func = function() SU.ClearDone(SU.profID); Paint() end },
+                    })
+                    return
                 end
+                local cc = step.c
+                if not cc then
+                    local srow = self.srcBtn and self.srcBtn.row
+                    W.OpenMenu("Training", {
+                        { text = "Where to train", disabled = not srow, func = function() ns.ShowSources(srow, self) end },
+                        { text = "Waypoint to the nearest trainer", disabled = not srow, func = function() ns.WaypointNearest(srow) end },
+                    })
+                    return
+                end
+                local srow = SourceRow(cc)
+                local link = cc.item and select(2, C_Item.GetItemInfo(cc.item))
+                W.OpenMenu(RecipeName(cc), {
+                    { text = "Alternatives for this step", func = function() ShowAlternatives(step, self) end,
+                      tip = "Same as a left-click on the row." },
+                    { text = "Queue this step", disabled = not cc.known, func = function() SU.QueueStep(step) end,
+                      tip = cc.known and "Same as the Queue button." or "This character hasn't learned the recipe yet." },
+                    { text = "Materials of this step on the Shopping List", disabled = not ns.SUMaterials,
+                      func = function() ns.SUMaterials.AddStep(step) end, tip = "Same as the Mats button: only what is missing in your bags." },
+                    { text = "Where to learn it", disabled = cc.known or not srow, func = function() ns.ShowSources(srow, self) end },
+                    { text = "Link in chat", disabled = not link, func = function() ChatEdit_InsertLink(link) end },
+                })
                 return
             end
-            if self.step and self.step.c then ShowAlternatives(self.step, self) end
+            if step and step.c then ShowAlternatives(step, self) end
         end)
         rows[i] = line
     end

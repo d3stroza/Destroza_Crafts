@@ -755,3 +755,69 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     holder:Update()
     return holder
 end
+
+-------------------------------------------------------------------------------
+-- Right-click menu at the mouse: W.OpenMenu(title, items)
+-- items = { { text, func, disabled = bool, tip = "..." }, ... }
+-- Closes on a click anywhere else, on ESC and after a choice.
+-------------------------------------------------------------------------------
+local menu
+function W.OpenMenu(title, items)
+    if not menu then
+        menu = CreateFrame("Frame", "DestrozaCraftsMenu", UIParent)
+        menu:SetFrameStrata("TOOLTIP")
+        menu:SetWidth(220)
+        W.Skin(menu, 0.97, 0.15)
+        menu:EnableMouse(true)
+        menu:Hide()
+        W.CloseOnOutsideClick(menu)
+        tinsert(UISpecialFrames, "DestrozaCraftsMenu")
+        menu.title = W.Text(menu, 11, 1)
+        menu.title:SetPoint("TOPLEFT", 10, -8)
+        menu.title:SetPoint("RIGHT", menu, "RIGHT", -10, 0)
+        menu.lines = {}
+    end
+    local r, g, b = W.Accent()
+    menu.title:SetText(title or "")
+    for i, it in ipairs(items) do
+        local l = menu.lines[i]
+        if not l then
+            l = CreateFrame("Button", nil, menu)
+            l:SetHeight(20)
+            l:SetPoint("TOPLEFT", 4, -26 - (i - 1) * 20)
+            l:SetPoint("RIGHT", menu, "RIGHT", -4, 0)
+            l.hl = l:CreateTexture(nil, "BACKGROUND")
+            l.hl:SetAllPoints()
+            l.text = W.Text(l, 11, 0.9)
+            l.text:SetPoint("LEFT", 8, 0)
+            l.text:SetPoint("RIGHT", -8, 0)
+            l:SetScript("OnEnter", function(self)
+                local ar, ag, ab = W.Accent()
+                if not self.it.disabled then self.hl:SetColorTexture(ar, ag, ab, 0.25) end
+                if self.it.tip then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(self.it.text, 1, 1, 1)
+                    GameTooltip:AddLine(self.it.tip, 0.85, 0.85, 0.85, true)
+                    GameTooltip:Show()
+                end
+            end)
+            l:SetScript("OnLeave", function(self) self.hl:SetColorTexture(0, 0, 0, 0); GameTooltip:Hide() end)
+            l:SetScript("OnClick", function(self)
+                if self.it.disabled then return end
+                menu:Hide()
+                GameTooltip:Hide()
+                self.it.func()
+            end)
+            menu.lines[i] = l
+        end
+        l.it = it
+        l.text:SetText(it.text)
+        l.text:SetTextColor(1, 1, 1, it.disabled and 0.35 or 0.9)
+        l.hl:SetColorTexture(0, 0, 0, 0)
+        l:Show()
+    end
+    for i = #items + 1, #menu.lines do menu.lines[i]:Hide() end
+    menu:SetHeight(26 + #items * 20 + 6)
+    W.AtCursor(menu)
+    menu:Show()
+end

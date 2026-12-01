@@ -123,9 +123,11 @@ end
 local function BestRow()
     local byTime = ns.db.topPickTime
     local pick, fallback, pv, fv = nil, nil, 0, 0
+    local ign = ns.db.ignoredRecipes
     for _, row in ipairs(ns.results or {}) do
         local v, n
-        if byTime then v = row.inTime or row.profit or 0 else v, n = FullBags(row) end
+        if ign[row.spell] then v = 0
+        elseif byTime then v = row.inTime or row.profit or 0 else v, n = FullBags(row) end
         if v > 0 then
             row.bagCrafts, row.bagProfit = n, v
             if row.known and v > pv then pick, pv = row, v end
@@ -327,6 +329,9 @@ local function Paint()
             line.known:SetShown(row.known)
             local name = row.name or ("item " .. row.item)
             if row.made > 1 then name = name .. " |cffbbbbbbx" .. row.made .. "|r" end
+            local ignored = ns.db.ignoredRecipes[row.spell]
+            if ignored then name = name .. " |cff888888IGNORED|r" end
+            line:SetAlpha(ignored and 0.5 or 1)
             c.name:SetText(name)
             local qc = row.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[row.quality]
             if qc then c.name:SetTextColor(qc.r, qc.g, qc.b) else c.name:SetTextColor(1, 1, 1) end
@@ -599,7 +604,7 @@ local function RowTooltip(line)
     GameTooltip:AddLine(" ")
     local where = ns.db.addToQueue and "queue" or "materials for"
     GameTooltip:AddLine("Left-click: " .. where .. " bags full", 0.6, 0.8, 1)
-    GameTooltip:AddLine("Right-click: choose the amount", 0.6, 0.8, 1)
+    GameTooltip:AddLine("Right-click: menu (amount, ignore, link)", 0.6, 0.8, 1)
     GameTooltip:AddLine("Shift-click: link the item", 0.6, 0.8, 1)
     GameTooltip:Show()
 end
@@ -722,7 +727,20 @@ local function RowClick(line, button, fresh)
         return
     end
     if button == "RightButton" then
-        AmountMenu(row, fresh)
+        local ign = ns.db.ignoredRecipes[row.spell]
+        local full = FullCount(row)
+        W.OpenMenu(row.name or "?", {
+            { text = ("Queue bags full (%d crafts)"):format(full), disabled = full < 1,
+              func = function() Add(row, full, fresh and "full" or nil) end,
+              tip = "Same as a left-click on the row." },
+            { text = "Queue an amount...", func = function() AmountMenu(row, fresh) end,
+              tip = "1 stack, half the bags, the planned time or your own number." },
+            { text = ign and "Stop ignoring this recipe" or "Ignore this recipe", func = function()
+                if ign then ns.db.ignoredRecipes[row.spell] = nil else ns.db.ignoredRecipes[row.spell] = true end
+                ns.QueueRefresh("ignore")
+            end, tip = "Ignored recipes leave the list, the top pick and the auction house top 3. Recipes > Show ignored recipes lists them again." },
+            { text = "Link in chat", disabled = not row.link, func = function() ChatEdit_InsertLink(row.link) end },
+        })
     else
         Add(row, FullCount(row), fresh and "full" or nil)
     end
@@ -820,6 +838,7 @@ local function BuildSidebar(side)
     Check("Naowh favorites only", "favoritesOnly",
         "Only recipes you starred as favorite in Naowh's profession window (the star next to the recipe name). Favorites are per character. All other filters still apply.")
         :SetActiveWhen(ns.HasFavorites, "Inactive: Naowh's Professions module (NaowhForever_Professions) is not loaded.")
+    Check("Show ignored recipes", "showIgnoredRecipes", "Also list recipes you ignored (right-click a row > Ignore this recipe). They stay out of the top pick.")
     Check("Only what my skill allows", "skillOnly", "Hide recipes that need more skill than you have.")
     Check("Merchant reagents only", "vendorOnly", "Only crafts whose reagents all come from a merchant: no risk, any amount.")
     Check("Buy reagents on the AH", "useAH", "Off: only merchant prices count; reagents without one show as unpriced.")
@@ -1239,6 +1258,7 @@ local function TopRows(k)
     for _, row in ipairs(ns.results or {}) do
         local v, n = FullBags(row)
         row.ahCrafts, row.ahProfit = n, v
+        if ns.db.ignoredRecipes[row.spell] then v = 0 end
         if v > 0 then
             if row.known then known[#known + 1] = { row = row, v = v } end
             if v > anyV then any, anyV = row, v end
@@ -1700,7 +1720,7 @@ local function BuildList(list)
 
     local foot = W.Text(list, 10, W.DIM_A)
     foot:SetPoint("BOTTOMLEFT", 4, 5)
-    foot:SetText("Left-click: bags full (Craft Queue or Shopping List, see On click)   Right-click: choose the amount   "
+    foot:SetText("Left-click: bags full (Craft Queue or Shopping List, see On click)   Right-click: menu (amount, ignore, link)   "
         .. "Shift-click: link   Hover a row: cost, vendor price, ROI, AH supply")
 end
 
