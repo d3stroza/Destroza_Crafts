@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.18.1
+- New option under Vendor Crafts > Advanced > Best for you now: "Top 3 at the auction house" (on by default). Off: the panel under Naowh's Scan Prices button is not built and no vendor craft is recalculated when you open the auction house - no short stutter on opening.
+
 ## v1.18.0
 - New tab **Portfolio** replaces the Broker. Nothing to enter by hand any more:
   - Stock: bags and bank of all your characters (EllesmereUI's offline inventory; without EllesmereUI Bags only the current character).

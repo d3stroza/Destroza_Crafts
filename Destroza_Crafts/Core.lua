@@ -38,6 +38,7 @@ local DEFAULTS = {
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
     cookExtra = 0,
     ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
+    ahTop3 = true,           -- Top 3 crafts panel at the auction house (recalculates when the AH opens)
     stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes
     vendorDiscount = 10,
     factionDiscount = 0,     -- % off merchant prices from reputation (Honored = 10%)     -- % off merchant prices (Legacy talent Bartering, 2/2 = 10%)           -- % chance of an extra cooking result (Legacy talent Master Chef)
@@ -365,7 +366,7 @@ f:SetScript("OnEvent", function(_, event, name)
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "skillOnly", "vendorOnly",
                 "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
-                "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
+                "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick", "ahTop3",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength",

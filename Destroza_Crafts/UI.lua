@@ -898,10 +898,14 @@ local function BuildSidebar(side)
     AdvHead("Best for you now")
     Check("Top pick by planned time", "topPickTime",
         "Off (default): the top pick is the craft with the most profit for a bag full of crafts - what a right-click on Queue adds. On: the most profit in the planned crafting time.")
+    Place(W.Check(side, "Top 3 at the auction house", function() return ns.db.ahTop3 end,
+        function(v) ns.db.ahTop3 = v; if ns.OnAHToggle then ns.OnAHToggle() end end,
+        "The panel with the 3 best crafts under Naowh's Scan Prices button. Building it recalculates every vendor craft when the auction house opens, which can cause a short stutter. Off: no panel and no calculation when you open the AH."),
+        W.CHECK_ROW)
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
 
     local DEF = { minProfit = 0, minROI = 0, scanWarnHours = 24, addToQueue = true,
-        bagSpaceLimit = true }
+        bagSpaceLimit = true, ahTop3 = true }
     local function PaintAdv()
         local open = ns.db.vcAdvanced and true or false
         for _, w in ipairs(adv) do w:SetShown(open) end
@@ -1222,7 +1226,7 @@ end
 
 function ns.PaintAHPick()
     if not ahPanel then return end
-    local open = ns.AHOpen()
+    local open = ns.AHOpen() and ns.db.ahTop3 ~= false
     ahPanel:SetShown(open)
     if not open then return end
     local r, g, b = W.Accent()
@@ -1277,6 +1281,11 @@ end
 
 ns.OnAHToggle = function()
     PaintTop()
+    if ns.db.ahTop3 == false then
+        -- panel off: nothing is built or calculated when the AH opens
+        if ahPanel then ahPanel:Hide() end
+        return
+    end
     if ns.AHOpen() then
         BuildAH()
         if ahPanel and not (frame and frame:IsShown()) then Recompute() end   -- scan prices for the pick
