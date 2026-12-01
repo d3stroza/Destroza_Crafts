@@ -716,6 +716,53 @@ local function Optimise(profID, cands, from, to, cap)
     return best
 end
 
+-- AH-aware choice. Crafts are picked as if the AH took every result, but the
+-- route's totals only sell "max share of listings" there and the rest the
+-- fallback way - so a route built on the AH value could end up dearer than
+-- one without the AH. Try again with what each AH craft really brought in
+-- (twice), and once with the fallback value only, then keep the cheapest
+-- route. With the AH on, the result is never worse than with it off.
+local function OptimiseAH(profID, cands, from, to, cap)
+    local best = Optimise(profID, cands, from, to, cap)
+    local ahC = {}
+    for _, c in ipairs(cands) do if c.unit and c.unit.ah then ahC[#ahC + 1] = c end end
+    if #ahC == 0 then return best end
+    local saved = {}
+    for _, c in ipairs(ahC) do saved[c] = { c.ret, c.net } end
+    local function Try(valueOf)
+        for _, c in ipairs(ahC) do
+            c.ret = valueOf(c)
+            c.net = c.cost - c.ret
+        end
+        local r = Optimise(profID, cands, from, to, cap)
+        for _, c in ipairs(ahC) do c.ret, c.net = saved[c][1], saved[c][2] end
+        return r
+    end
+    local real = {}
+    local function Learn(route)
+        local got, n = {}, {}
+        for _, st in ipairs(route.steps) do
+            if st.c and saved[st.c] and (st.count or 0) > 0 then
+                got[st.c] = (got[st.c] or 0) + (st.returned or 0)
+                n[st.c] = (n[st.c] or 0) + st.count
+            end
+        end
+        for c, v in pairs(got) do
+            local each = v / n[c]
+            if not real[c] or each < real[c] then real[c] = each end
+        end
+    end
+    local last = best
+    for _ = 1, 2 do
+        Learn(last)
+        last = Try(function(c) return real[c] or saved[c][1] end)
+        if Better(last, best) then best = last end
+    end
+    local plain = Try(function(c) return (c.unit.fb or 0) * (c.unit.yield or 1) end)
+    if Better(plain, best) then best = plain end
+    return best
+end
+
 function SU.Profession()
     local s = db()
     if s.prof and ns.PROF_BY_ID[s.prof] then return s.prof end
@@ -922,11 +969,11 @@ function SU.Compute()
     wipe(SU.qtyPrice)
     local cands = Candidates(profID)
     SU.cands = cands
-    SU.route = Optimise(profID, cands, from, to, SU.StartCap(profID, from))
+    SU.route = OptimiseAH(profID, cands, from, to, SU.StartCap(profID, from))
     if SU.ApplyLadders(SU.route) then
         cands = Candidates(profID)
         SU.cands = cands
-        SU.route = Optimise(profID, cands, from, to, SU.StartCap(profID, from))
+        SU.route = OptimiseAH(profID, cands, from, to, SU.StartCap(profID, from))
         SU.ApplyLadders(SU.route, true)
     end
     SU.pending = pending
@@ -1736,7 +1783,7 @@ end
 -------------------------------------------------------------------------------
 -- Build
 -------------------------------------------------------------------------------
-local function BuildSidebar(side)
+local function BuildSidebar(side, area)
     local y = -4
     local function Place(w, h)
         w:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
@@ -1858,6 +1905,7 @@ local function BuildSidebar(side)
     y = y - 26
     local adv = {}
     local advStart = #widgets + 1
+    local yFold = y
     local function AdvHead(text)
         y = y - 4
         local h = W.Section(side, text)
@@ -1894,6 +1942,7 @@ local function BuildSidebar(side)
         "Legacy talent: extra cooking results, so cooked food returns more when sold. Same setting as on the Vendor Crafts tab.",
         SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), true, W.EditRank(10))
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
+    local yFull = y
 
     -- the folded-away settings that differ from the defaults, for the button's label
     local function Changed()
@@ -1912,6 +1961,8 @@ local function BuildSidebar(side)
         advBtn.text:SetText("ADVANCED" .. (n > 0 and ("  |cff%02x%02x%02x%d changed|r"):format(r * 255, g * 255, b * 255, n) or ""))
         advBtn.arrow:SetText(open and "-" or "+")
         advBtn.arrow:SetTextColor(r, g, b, 1)
+        -- the sidebar scrolls when Advanced doesn't fit the window
+        if area then area:SetContentHeight((open and -yFull or -yFold) + 8) end
     end
     advBtn:SetScript("OnClick", function() db().advanced = not db().advanced; PaintAdv() end)
     advBtn:SetScript("OnEnter", function(self)
@@ -2236,7 +2287,9 @@ function ns.BuildSkillPage(parent, height)
     side:SetPoint("BOTTOMLEFT", 8, 8)
     side:SetWidth(SIDEBAR_W)
     W.Skin(side, 0.25, 0.06, 0, 0, 0)
-    BuildSidebar(side)
+    local area = W.ScrollArea(side)
+    area.content:SetWidth(SIDEBAR_W)
+    BuildSidebar(area.content, area)
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", side, "TOPRIGHT", 8, 0)
     list:SetPoint("BOTTOMRIGHT", -8, 8)

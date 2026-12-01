@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.22.2
+- Skill-Up: switching on "Auction House" could make the route dearer. Crafts were picked as if the AH took every result, but the totals only sell "AH: max share of listings" there and the rest via vendor/disenchant. The route is now also planned with what each AH craft really brings in and with the fallback value alone, and the cheapest one is kept, so the AH never makes a route worse.
+- Skill-Up: the sidebar scrolls (mouse wheel, thin EllesmereUI-style bar) when Advanced doesn't fit the window, so the Legacy talents at the bottom are no longer cut off.
+
 ## v1.22.1
 - Skill-Up: "Lock route" is now a switch with a lock symbol instead of a button (same style as the lock switches in Destroza_QoL).
 

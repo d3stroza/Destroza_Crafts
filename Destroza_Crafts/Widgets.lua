@@ -856,3 +856,55 @@ function W.OpenMenu(title, items)
     W.AtCursor(menu)
     menu:Show()
 end
+
+-------------------------------------------------------------------------------
+-- Scroll area for a sidebar: content scrolls with the mouse wheel, a thin
+-- EllesmereUI-style bar (4 px, white thumb) shows only when it doesn't fit.
+-- area.content is the parent for the widgets; set its height with
+-- area:SetContentHeight(h).
+-------------------------------------------------------------------------------
+function W.ScrollArea(holder)
+    local area = { contentH = 0 }
+    local sf = CreateFrame("ScrollFrame", nil, holder)
+    sf:SetPoint("TOPLEFT", 0, 0)
+    sf:SetPoint("BOTTOMRIGHT", 0, 0)
+    local content = CreateFrame("Frame", nil, sf)
+    content:SetSize(math.max(1, holder:GetWidth() or 1), 1)
+    sf:SetScrollChild(content)
+    area.content, area.scroll = content, sf
+
+    local track = CreateFrame("Frame", nil, holder)
+    track:SetWidth(4)
+    track:SetPoint("TOPRIGHT", -2, -4)
+    track:SetPoint("BOTTOMRIGHT", -2, 4)
+    track:SetFrameLevel(sf:GetFrameLevel() + 20)
+    local tbg = track:CreateTexture(nil, "BACKGROUND")
+    tbg:SetAllPoints(); tbg:SetColorTexture(1, 1, 1, 0.02)
+    local thumb = track:CreateTexture(nil, "ARTWORK")
+    thumb:SetWidth(4); thumb:SetColorTexture(1, 1, 1, 0.27)
+    track:Hide()
+
+    local function Range() return math.max(0, area.contentH - (sf:GetHeight() or 0)) end
+    local function Paint()
+        local max = Range()
+        if max <= 0.5 then track:Hide(); sf:SetVerticalScroll(0); return end
+        track:Show()
+        local trackH, visH = track:GetHeight(), sf:GetHeight()
+        local th = math.max(20, trackH * visH / (visH + max))
+        thumb:SetHeight(th)
+        local cur = math.min(sf:GetVerticalScroll() or 0, max)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", track, "TOP", 0, -(cur / max) * (trackH - th))
+    end
+    local function ScrollTo(v) sf:SetVerticalScroll(math.max(0, math.min(Range(), v))); Paint() end
+    sf:EnableMouseWheel(true)
+    sf:SetScript("OnMouseWheel", function(_, d) ScrollTo((sf:GetVerticalScroll() or 0) - d * 40) end)
+    sf:SetScript("OnSizeChanged", function(_, w) content:SetWidth(math.max(1, w)); Paint() end)
+
+    function area:SetContentHeight(h)
+        self.contentH = h or 0
+        content:SetHeight(math.max(1, self.contentH))
+        Paint()
+    end
+    return area
+end
