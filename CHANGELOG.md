@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.3
+- Skill-Up Crafts: tools you need for the route (Arclight Spanner, Gyromatic Micro-Adjustor, Blacksmith Hammer) and don't have in your bags are now crafted in the route as soon as your skill allows it, marked "(tool - you have none)". Buying is only planned when the tool can't be made yet or buying costs less than half. Also in a locked route.
+- Skill-Up Crafts: the buttons under the route slider fit the sidebar again ("Start: my skill", "Target: max").
+
 ## v1.20.2
 - Performance: opening the window on Vendor Crafts no longer recalculates every recipe when nothing changed (same AH scan, bags, skills and professions, last calculation under a minute old) - it only repaints the list. Any change, a setting or Refresh still recalculates.
 

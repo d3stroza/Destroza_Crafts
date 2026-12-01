@@ -439,11 +439,16 @@ end
 
 -- What a candidate's missing tools cost, spread like the rods; nil when one
 -- can't be had yet. tools = { have = {[id]=true}, to = target, craft = {[id]=cand} }
+-- A tool you can make with this profession at this skill is crafted in the
+-- route (unless buying it is less than half the price); otherwise bought.
 local function ToolPrice(id, skill, tools)
     local buy = ns.BuyPrice(id)
-    if buy then return buy, nil end
     local cc = tools.craft[id]
-    if cc and (cc.skill or 1) <= skill then return cc.cost + (cc.known and 0 or cc.learn), cc end
+    if cc and (cc.skill or 1) <= skill then
+        local craft = cc.cost + (cc.known and 0 or (cc.learn or 0))
+        if not buy or craft <= buy * 2 then return craft, cc end
+    end
+    if buy then return buy, nil end
 end
 
 local function ToolExtra(c, skill, tools)
@@ -1438,6 +1443,7 @@ local function Paint()
                 if s.forced then name = name .. " |cffffd200(your pick)|r" end
                 if cc.cooldown then name = name .. " |cffbbbbbb(cooldown each)|r" end
                 if s.rodFor then name = name .. " |cffbbbbbb(rod for the next enchants)|r" end
+                if s.toolFor then name = name .. " |cffbbbbbb(tool - you have none)|r" end
                 c.recipe:SetText(name)
                 local srow = SourceRow(cc)
                 local txt, clickable = ns.SourceText(srow)
@@ -1803,14 +1809,15 @@ local function BuildSidebar(side)
         { marker = function() return ns.Skill(SU.Profession()) end, markerTip = "Yellow tick: your skill (%d)" })
         :SetActiveWhen(function() return not SU.Plan(SU.Profession()) end,
             "Route locked: unlock it to change start or target."), 42)
-    local mine = W.Button(side, "Start at my skill", 120, 18, function()
+    local half = math.floor((SIDEBAR_W - 20 - 6) / 2)
+    local mine = W.Button(side, "Start: my skill", half, 18, function()
         db().current = nil
         for _, w in ipairs(widgets) do if w.Update then w:Update() end end
         QueueRefresh()
     end, "The route starts at your current skill and follows it while you craft.")
     mine:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     y = y - 22
-    local maxBtn = W.Button(side, "Target: max for level", 140, 18, function()
+    local maxBtn = W.Button(side, "Target: max", half, 18, function()
         local prof = SU.Profession()
         local cap = SU.MaxForLevel(prof)
         db().target = math.max(2, cap)
