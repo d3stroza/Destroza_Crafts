@@ -122,6 +122,7 @@ local DEFAULTS = {
         subtractOwned = true,-- materials you already have don't go on the Shopping List
         showMats = false,    -- the Materials drawer is open
         trackerShown = false,-- the Skill-Up Tracker window is open
+        trackerDone = true,  -- the Tracker lists finished steps (struck through)
         tracker = {},        -- where the Tracker sits
         done = {},           -- [profID] = finished steps of the route (shown greyed out)           -- crafts allowed per cooldown recipe (transmutes, Mooncloth, ...); 0 = never
         overrides = {},      -- [profID] = { { from, to, spell }, ... } your chosen alternatives

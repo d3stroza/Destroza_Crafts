@@ -1653,6 +1653,7 @@ local function ShowAlternatives(step, anchor)
     W.AtCursor(altPop)
     altPop:Show()
 end
+SU.ShowAlternatives = function(step, anchor) return ShowAlternatives(step, anchor) end
 
 -------------------------------------------------------------------------------
 -- Row tooltip

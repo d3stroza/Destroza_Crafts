@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.21.0
+- Skill-Up Tracker rebuilt as a step list: every step of the route in order with icon, number of crafts, name and skill range, trainer steps included.
+  - An arrow and a highlight mark the step you are on; it shows the crafts left, the chance and a bar for how far you are in its skill range.
+  - Steps you don't have the materials for (bags + bank) are greyed out; finished steps are struck through. Switch "Show finished steps" (on by default) to hide them.
+  - Hover a step: the materials for its crafts (have / need), what is missing, where to learn an unknown recipe.
+  - Click a step: menu - queue its crafts, materials on the Shopping List, alternatives, waypoint to where you learn it. Click a trainer step: waypoint to the nearest trainer.
+  - Up to 14 steps at once, the mouse wheel scrolls; the list keeps the current step near the top.
+
 ## v1.20.6
 - Performance while crafting:
   - Skill-Up Tracker: a skill point no longer plans the whole route again - the Tracker just moves on along the route it has. Only a newly learned recipe (or Refresh) plans again.
