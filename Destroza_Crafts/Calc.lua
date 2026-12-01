@@ -562,56 +562,69 @@ local function Family(itemID)
     return f or 0
 end
 
--- Normal-bag slots taken beyond today's at the fullest moment of N crafts.
-local function SlotsFor(row, crafts, special)
-    special = special or SpecialFree()
+-- What SlotsFor needs to know about a row's reagents, read once per row
+-- (item counts, stack sizes, bag families) instead of once per step.
+local function PartsOf(row)
     local parts = {}
     for _, p in ipairs(row.parts) do
-        local have = Owned(p.id)
         parts[#parts + 1] = {
-            need = p.need, stack = StackSize(p.id), have = have,
-            start = math.max(have, p.need * crafts), -- after buying what is missing
+            need = p.need, stack = StackSize(p.id), have = Owned(p.id),
             family = Family(p.id),
             reagent = select(17, C_Item.GetItemInfo(p.id)) and true or false,
         }
     end
+    return parts
+end
+
+-- Normal-bag slots taken beyond today's at the fullest moment of N crafts.
+-- limit (optional): stop as soon as the peak goes above it (enough to know
+-- that N crafts don't fit). No tables are created per step.
+local pool = {}
+local function SlotsFor(row, crafts, special, parts, limit)
+    special = special or SpecialFree()
+    parts = parts or PartsOf(row)
+    local hasSpecial = next(special) ~= nil
     -- Master Chef procs: not "every craft procs" (far too many slots), but
     -- the expected number plus three standard deviations - more than that
     -- happens less than once in a thousand runs.
     local made, chance = row.made, row.bonus or 0
-    local function Procs(k)
-        if chance <= 0 or k == 0 then return 0 end
-        return math.min(k, math.ceil(chance * k + 3 * math.sqrt(k * chance * (1 - chance))))
-    end
     local rStack, rHave = StackSize(row.item), Owned(row.item)
     local rUsed = math.ceil(rHave / rStack)
+    local ceil, max, min, sqrt = math.ceil, math.max, math.min, math.sqrt
 
     local peak = 0
     for k = 0, crafts do
         -- extra stacks of each reagent still in the bags after k crafts
-        local pool = {}
-        for t, n in pairs(special) do pool[t] = n end
+        if hasSpecial then
+            for t, n in pairs(special) do pool[t] = n end
+        end
         local slots = 0
         for _, q in ipairs(parts) do
-            local count = q.start - q.need * k
-            local extra = math.max(0, math.ceil(count / q.stack) - math.ceil(q.have / q.stack))
-            if extra > 0 then
+            local count = max(q.have, q.need * crafts) - q.need * k   -- after buying what is missing
+            local extra = max(0, ceil(count / q.stack) - ceil(q.have / q.stack))
+            if extra > 0 and hasSpecial then
                 for t, n in pairs(pool) do
                     if extra == 0 then break end
                     local fits
                     if t == "reagent" then fits = q.reagent
                     else fits = band and q.family ~= 0 and band(q.family, t) ~= 0 end
                     if n > 0 and fits then
-                        local use = math.min(n, extra)
+                        local use = min(n, extra)
                         pool[t], extra = n - use, extra - use
                     end
                 end
             end
             slots = slots + extra
         end
-        slots = slots + math.max(0, math.ceil((rHave + made * k + Procs(k)) / rStack) - rUsed)
-        if slots > peak then peak = slots end
+        local procs = 0
+        if chance > 0 and k > 0 then procs = min(k, ceil(chance * k + 3 * sqrt(k * chance * (1 - chance)))) end
+        slots = slots + max(0, ceil((rHave + made * k + procs) / rStack) - rUsed)
+        if slots > peak then
+            peak = slots
+            if limit and peak > limit then break end
+        end
     end
+    if hasSpecial then wipe(pool) end
     return peak
 end
 ns.SlotsFor = SlotsFor
@@ -621,16 +634,37 @@ ns.MAX_CRAFTS = 999 -- Naowh's Craft Queue takes at most this many of one craft
 -- How many of `wanted` crafts fit in the free bag slots (binary search).
 ns.KEEP_FREE = 1 -- always leave this many bag slots empty, as a buffer
 
+-- Results are remembered until your bags change (the Vendor Crafts list, its
+-- top pick, the auction house panel and the profession window all ask for
+-- the same rows - each is worked out only once).
+local fitCache, fitGen, cacheGen = {}, 0, -1
+local bagWatch = CreateFrame("Frame")
+bagWatch:RegisterEvent("BAG_UPDATE_DELAYED")
+pcall(bagWatch.RegisterEvent, bagWatch, "BAG_CONTAINER_UPDATE")
+bagWatch:SetScript("OnEvent", function() fitGen = fitGen + 1 end)
+function ns.ForgetBagFits() fitGen = fitGen + 1 end
+
 function ns.CraftsThatFit(row, wanted)
     local free = math.max(0, ns.FreeBagSlots() - ns.KEEP_FREE)
+    if cacheGen ~= fitGen then wipe(fitCache); cacheGen = fitGen end
+    local key = (row.spell or row.item or 0) .. ":" .. wanted .. ":" .. (row.made or 1) .. ":" .. (row.bonus or 0) .. ":" .. free
+    local hit = fitCache[key]
+    if hit then return hit, free end
     local special = SpecialFree()
-    if SlotsFor(row, wanted, special) <= free then return wanted, free end
-    local lo, hi = 0, wanted
-    while lo < hi do
-        local mid = math.floor((lo + hi + 1) / 2)
-        if SlotsFor(row, mid, special) <= free then lo = mid else hi = mid - 1 end
+    local parts = PartsOf(row)
+    local result
+    if SlotsFor(row, wanted, special, parts, free) <= free then
+        result = wanted
+    else
+        local lo, hi = 0, wanted
+        while lo < hi do
+            local mid = math.floor((lo + hi + 1) / 2)
+            if SlotsFor(row, mid, special, parts, free) <= free then lo = mid else hi = mid - 1 end
+        end
+        result = lo
     end
-    return lo, free
+    fitCache[key] = result
+    return result, free
 end
 
 -------------------------------------------------------------------------------

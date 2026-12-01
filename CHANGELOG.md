@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.20.1
+- Performance: opening Vendor Crafts (and the auction house panel / profession window buttons) no longer stutters as hard. The "how many crafts fit in your bags" check was the expensive part: it is now about 5x faster (no new tables per step, item data read once per recipe, early stop) and remembered until your bags change, so the list, the top pick and the AH panel don't each work it out again. Results are the same as before.
+
 ## v1.20.0
 - Auction house Top 3 panel:
   - The switch is account-wide again and off by default - turn it on right at the auction house (or in the window).
