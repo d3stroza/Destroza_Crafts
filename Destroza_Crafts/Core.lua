@@ -89,6 +89,7 @@ local DEFAULTS = {
         exclude = {},        -- [guid] = true: character not counted
         ignore = {},         -- [itemID] = true: left out everywhere
         showIgnored = false,
+        showGear = false,    -- weapons and armor count (only unbound BoE can be sold)
         cat = "all", view = "all",
         sortKey = "gain", sortDesc = true, favFirst = true,
         topBy = "pct", topMin = 10000,

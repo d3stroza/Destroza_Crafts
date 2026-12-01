@@ -257,7 +257,8 @@ local byID = {}
 
 local function Sellable(id)
     local _, _, quality, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(id)
-    if bindType == 1 or bindType == 4 then return false end     -- BoP / quest items never go to the AH
+    -- soulbound on pickup, quest, account- and warband-bound: never sellable on the AH
+    if bindType == 1 or bindType == 4 or (bindType and bindType >= 7) then return false end
     return true, quality
 end
 
@@ -277,6 +278,8 @@ local function Compute()
     local function Row(id, e)
         local ok, quality = Sellable(id)
         if not ok then return end
+        local cat = Categorize(id)
+        if cat == "gear" and not o.showGear then return end
         local ignored = o.ignore[id] and true or nil
         if ignored and not o.showIgnored then return end
         if quality == 0 and not o.showJunk then return end
@@ -312,7 +315,7 @@ local function Compute()
         end
         if net == nil and held > 0 and not o.showNoPrice then return end
         if held > 0 and not r.basis and not o.showNoBasis then r.hiddenNoBasis = true end
-        r.cat = Categorize(id)
+        r.cat = cat
         local h = History()
         r.d7 = h and h.Change and h.Change(id, 7) or nil
         if held > 0 then
@@ -1115,6 +1118,10 @@ local function BuildSidebar(side)
         "Also list items Naowh's scan has no price for."), W.CHECK_ROW)
     Place(W.Check(side, "Grey items", function() return db().showJunk end,
         function(v) db().showJunk = v; P.Refresh() end, "Poor-quality items (junk)."), W.CHECK_ROW)
+    Place(W.Check(side, "Gear (weapons, armor)", function() return db().showGear end,
+        function(v) db().showGear = v; P.Refresh() end,
+        "Off (default): weapons and armor are left out everywhere. Bind-on-pickup items never count. Note: a bind-on-equip piece you already wore is soulbound, but the saved inventory of other characters can't tell - so it would count if you turn this on."),
+        W.CHECK_ROW)
     Place(W.Check(side, "Ignored items", function() return db().showIgnored end,
         function(v) db().showIgnored = v; P.Refresh() end,
         "Also list items you ignored (greyed out, marked IGNORED). Ignored items never count in the value, the cards or the alarms. Right-click an item to ignore it or stop ignoring it."),

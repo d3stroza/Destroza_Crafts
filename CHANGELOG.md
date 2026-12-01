@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.18.5
+- Portfolio: weapons and armor are left out by default (new switch Show > "Gear (weapons, armor)"). Bind-on-pickup, quest and account-bound items never count.
+
 ## v1.18.4
 - Portfolio: the characters moved into a popup ("Characters: X of Y counted" in the sidebar) - with many characters the list ran out of the window. "All" counts every character again.
 - Portfolio: sorted column like in Vendor Crafts - sort arrow, accent-coloured header and the whole column lightly tinted.
