@@ -277,13 +277,15 @@ local function Compute()
     local function Row(id, e)
         local ok, quality = Sellable(id)
         if not ok then return end
+        local ignored = o.ignore[id] and true or nil
+        if ignored and not o.showIgnored then return end
         if quality == 0 and not o.showJunk then return end
         local price = Market(id)
         local net = AfterCut(price)
         local mi = m.items[id]
         local held = e and e.n or 0
         local r = { id = id, held = held, per = e and e.per, price = price, net = net, quality = quality,
-            listed = Listed(id), m = mi }
+            listed = Listed(id), m = mi, ignored = ignored }
         r.value = net and net * held or nil
         if mi and mi.pool > 0 and held > 0 then
             r.costed = math.min(mi.pool, held)
@@ -341,7 +343,7 @@ end
 local function Totals()
     local value, basis, gain = 0, 0, 0
     for _, r in ipairs(all) do
-        if r.held > 0 then
+        if r.held > 0 and not r.ignored then
             value = value + (r.value or 0)
             if r.basis and r.gain then basis = basis + r.basis; gain = gain + r.gain end
         end
@@ -597,7 +599,7 @@ local function PaintCards()
     -- 2 + 3: winners / losers
     local key = o.topBy == "gold" and "gain" or "pct"
     local min = o.topMin or 0
-    local function Ok(r) return r.held > 0 and r.gain and r.basis and r.basis >= min end
+    local function Ok(r) return r.held > 0 and not r.ignored and r.gain and r.basis and r.basis >= min end
     local function Fill(card, list, empty)
         for i, line in ipairs(card.lines) do
             local r = list[i]
@@ -647,9 +649,9 @@ local function PaintCards()
     cards.value:Tint(gain > 0 and "gain" or gain < 0 and "cost" or nil)
 
     -- 5: slow movers
-    local slow = Top(function(r) return r.slow and r.held > 0 end, "since", false, 4)
+    local slow = Top(function(r) return r.slow and r.held > 0 and not r.ignored end, "since", false, 4)
     local count = 0
-    for _, r in ipairs(all) do if r.slow and r.held > 0 then count = count + 1 end end
+    for _, r in ipairs(all) do if r.slow and r.held > 0 and not r.ignored then count = count + 1 end end
     local sc = cards.slow
     sc.sub:SetText(("%d items, %d+ days"):format(count, o.slowDays or 7))
     for i, line in ipairs(sc.lines) do
@@ -668,14 +670,35 @@ local function PaintCards()
     sc.empty:SetText(count == 0 and "Nothing lies around for long." or "")
 end
 
+local colTint
 local function PaintHeads()
     local o = db()
+    local r, g, b = W.Accent()
+    local any = false
     for _, h in ipairs(heads) do
         local col = h.col
-        local txt = col.head
-        if col.sort and o.sortKey == col.sort then txt = txt .. (o.sortDesc and " v" or " ^") end
-        h.text:SetText(txt)
+        local active = col.sort and o.sortKey == col.sort
+        h.text:SetText(col.head)
+        if active then h.text:SetTextColor(r, g, b, 1) else h.text:SetTextColor(1, 1, 1, W.DIM_A) end
+        h.arrow:SetShown(active and true or false)
+        if active then
+            any = true
+            -- arrow beside the text, on the side the text grows from
+            local w = h.text:GetStringWidth() + 4
+            h.arrow:ClearAllPoints()
+            if col.align == "RIGHT" then h.arrow:SetPoint("RIGHT", h, "RIGHT", -w, 0)
+            else h.arrow:SetPoint("LEFT", h, "LEFT", w, 0) end
+            if o.sortDesc then h.arrow:SetTexCoord(0, 0.5625, 0, 1) else h.arrow:SetTexCoord(0, 0.5625, 1, 0) end
+            h.arrow:SetVertexColor(r, g, b, 1)
+            -- the whole column lightly tinted
+            colTint:ClearAllPoints()
+            colTint:SetPoint("TOPLEFT", h, "TOPLEFT", -3, 0)
+            colTint:SetPoint("RIGHT", h, "RIGHT", 3, 0)
+            colTint:SetPoint("BOTTOM", list, "BOTTOM", 0, 0)
+            colTint.tex:SetColorTexture(r, g, b, 0.07)
+        end
     end
+    colTint:SetShown(any)
 end
 
 local catCounts = {}
@@ -685,7 +708,7 @@ local function Paint()
     Rows()
     wipe(catCounts)
     for _, r in ipairs(all) do
-        if not r.gone and not r.hiddenNoBasis then
+        if not r.gone and not r.hiddenNoBasis and not r.ignored then
             catCounts[r.cat] = (catCounts[r.cat] or 0) + 1
             catCounts.all = (catCounts.all or 0) + 1
             if o.fav[r.id] then catCounts.fav = (catCounts.fav or 0) + 1 end
@@ -707,6 +730,7 @@ local function Paint()
             local tags = ""
             if r.rebuy then tags = tags .. "  |cff40c0ffREBUY|r" end
             if r.slow then tags = tags .. "  |cffff9933SLOW|r" end
+            if r.ignored then tags = tags .. "  |cff888888IGNORED|r" end
             line.cells.item:SetText((col and col.hex or "|cffffffff") .. (name or "...") .. "|r" .. tags)
             line.star:SetText(o.fav[id] and "|cffffd200*|r" or "|cff444444*|r")
             line.cells.held:SetText(r.gone and "|cff7777770|r" or tostring(r.held))
@@ -729,6 +753,7 @@ local function Paint()
             PaintSpark(line.spark, id)
             line.spark:Show()
             line.mark:SetShown(r.rebuy and true or false)
+            line:SetAlpha(r.ignored and 0.5 or 1)
             line:Show()
         else
             line.id = nil
@@ -748,7 +773,7 @@ local function Paint()
     local hint = ""
     if shown == 0 then
         if o.cat == "fav" and not next(o.fav) then
-            hint = "No favorites yet.\nRight-click an item (or click its star) to make it a favorite."
+            hint = "No favorites yet.\nClick an item's star (or right-click > Add to favorites)."
         elseif o.view == "rebuy" then
             hint = "Nothing is below what you paid on average right now."
         elseif o.view == "slow" then
@@ -838,11 +863,16 @@ local function ItemLines(card, n, y0)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.id)
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Click: show it in the list", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Click: show it in the list   Right-click: menu", 0.6, 0.8, 1)
             GameTooltip:Show()
         end)
         line:SetScript("OnLeave", GameTooltip_Hide)
-        line:SetScript("OnClick", function(self) if self.id then JumpTo(self.id) end end)
+        line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        line:SetScript("OnClick", function(self, button)
+            if not self.id then return end
+            if button == "RightButton" then return P.OpenMenu(self.id) end
+            JumpTo(self.id)
+        end)
         card.lines[i] = line
     end
 end
@@ -858,6 +888,110 @@ local function ToggleFav(id)
     end
     Paint()
 end
+
+-------------------------------------------------------------------------------
+-- Right-click menu
+-------------------------------------------------------------------------------
+local menu
+local function SearchAH(id)
+    local name = C_Item.GetItemNameByID(id)
+    local ah = _G.AuctionHouseFrame
+    if not (name and ah and ah:IsShown()) then return end
+    pcall(function()
+        if ah.SetDisplayMode and AuctionHouseFrameDisplayMode then ah:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy) end
+        local bar = ah.SearchBar
+        bar.SearchBox:SetText(name)
+        bar:StartSearch()
+    end)
+end
+
+local function MenuItems(id)
+    local o = db()
+    local r = byID[id]
+    local ahOpen = _G.AuctionHouseFrame and _G.AuctionHouseFrame:IsShown()
+    return {
+        { text = o.fav[id] and "Remove from favorites" or "Add to favorites", func = function() ToggleFav(id) end },
+        { text = o.ignore[id] and "Stop ignoring" or "Ignore", func = function()
+            if o.ignore[id] then o.ignore[id] = nil else o.ignore[id] = true end
+            P.Refresh()
+        end, tip = "Ignored items leave the list, the value, the cards and the alarms. Show them again under Show > Ignored items." },
+        { text = "Show only this category", disabled = not r, func = function()
+            o.cat = r.cat; o.view = "all"; offset = 0
+            if viewSeg then viewSeg:Update() end
+            Paint()
+        end },
+        { text = "Search on the auction house", disabled = not ahOpen, func = function() SearchAH(id) end,
+          tip = ahOpen and nil or "Open the auction house first." },
+        { text = "Link in chat", func = function()
+            local _, link = C_Item.GetItemInfo(id)
+            if link then ChatEdit_InsertLink(link) end
+        end },
+        { text = "Reset held time", disabled = not (r and r.held > 0), func = function()
+            o.firstSeen[id] = time(); P.Refresh()
+        end, tip = "Counts the item as new in your stock from now on (takes it off the slow movers for a while)." },
+    }
+end
+
+local function OpenMenu(id)
+    if not menu then
+        menu = CreateFrame("Frame", nil, UIParent)
+        menu:SetFrameStrata("TOOLTIP")
+        menu:SetWidth(210)
+        W.Skin(menu, 0.97, 0.15)
+        menu:EnableMouse(true)
+        menu:Hide()
+        W.CloseOnOutsideClick(menu)
+        menu.title = W.Text(menu, 11, 1)
+        menu.title:SetPoint("TOPLEFT", 10, -8)
+        menu.title:SetPoint("RIGHT", menu, "RIGHT", -10, 0)
+        menu.lines = {}
+        tinsert(UISpecialFrames, "DestrozaPortfolioMenu")
+        _G.DestrozaPortfolioMenu = menu
+    end
+    local items = MenuItems(id)
+    local col = byID[id] and byID[id].quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[byID[id].quality]
+    menu.title:SetText((col and col.hex or "|cffffffff") .. (C_Item.GetItemNameByID(id) or "?") .. "|r")
+    local r, g, b = W.Accent()
+    for i, it in ipairs(items) do
+        local l = menu.lines[i]
+        if not l then
+            l = CreateFrame("Button", nil, menu)
+            l:SetHeight(20)
+            l:SetPoint("TOPLEFT", 4, -26 - (i - 1) * 20)
+            l:SetPoint("RIGHT", menu, "RIGHT", -4, 0)
+            l.hl = l:CreateTexture(nil, "BACKGROUND")
+            l.hl:SetAllPoints()
+            l.text = W.Text(l, 11, 0.9)
+            l.text:SetPoint("LEFT", 8, 0)
+            l:SetScript("OnEnter", function(self)
+                if not self.it.disabled then self.hl:SetColorTexture(r, g, b, 0.25) end
+                if self.it.tip then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(self.it.text, 1, 1, 1)
+                    GameTooltip:AddLine(self.it.tip, 0.85, 0.85, 0.85, true)
+                    GameTooltip:Show()
+                end
+            end)
+            l:SetScript("OnLeave", function(self) self.hl:SetColorTexture(0, 0, 0, 0); GameTooltip:Hide() end)
+            l:SetScript("OnClick", function(self)
+                if self.it.disabled then return end
+                menu:Hide()
+                self.it.func()
+            end)
+            menu.lines[i] = l
+        end
+        l.it = it
+        l.text:SetText(it.text)
+        l.text:SetTextColor(1, 1, 1, it.disabled and 0.35 or 0.9)
+        l.hl:SetColorTexture(0, 0, 0, 0)
+        l:Show()
+    end
+    for i = #items + 1, #menu.lines do menu.lines[i]:Hide() end
+    menu:SetHeight(26 + #items * 20 + 6)
+    W.AtCursor(menu)
+    menu:Show()
+end
+P.OpenMenu = OpenMenu
 
 local function RowTooltip(line)
     local r = line.r
@@ -912,7 +1046,7 @@ local function RowTooltip(line)
         GameTooltip:AddLine(("SLOW: in stock for %s and not gaining."):format(Days(DaysHeld(r))), 1, 0.6, 0.2, true)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Right-click or star: favorite   Shift-click: link", 0.6, 0.8, 1)
+    GameTooltip:AddLine("Right-click: menu (favorite, ignore, ...)   Star: favorite   Shift-click: link", 0.6, 0.8, 1)
     GameTooltip:Show()
 end
 
@@ -981,6 +1115,10 @@ local function BuildSidebar(side)
         "Also list items Naowh's scan has no price for."), W.CHECK_ROW)
     Place(W.Check(side, "Grey items", function() return db().showJunk end,
         function(v) db().showJunk = v; P.Refresh() end, "Poor-quality items (junk)."), W.CHECK_ROW)
+    Place(W.Check(side, "Ignored items", function() return db().showIgnored end,
+        function(v) db().showIgnored = v; P.Refresh() end,
+        "Also list items you ignored (greyed out, marked IGNORED). Ignored items never count in the value, the cards or the alarms. Right-click an item to ignore it or stop ignoring it."),
+        W.CHECK_ROW)
     Place(W.Check(side, "Favorites first", function() return db().favFirst end,
         function(v) db().favFirst = v; Paint() end, "Favorites stay on top of the list, whatever you sort by."), W.CHECK_ROW)
 
@@ -1014,37 +1152,65 @@ local function BuildSidebar(side)
         :SetActiveWhen(function() return db().alarm end, "Turn on the alarm first."), W.CHECK_ROW)
 
     Head("Characters")
-    local chars = CreateFrame("Frame", nil, side)
-    chars:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
-    chars:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-    chars:SetHeight(20)
-    chars.checks = {}
+    -- one button; the list opens as a popup (with many characters it no
+    -- longer fits into the sidebar)
+    local charBtn = W.Button(side, "", SIDEBAR_W - 20, 22, function(self) P.ToggleChars(self) end,
+        "Choose which characters' bags and bank count as your stock.")
+    charBtn:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+    y = y - 28
+    local pop = CreateFrame("Frame", nil, page or side)
+    pop:SetFrameStrata("DIALOG")
+    pop:SetWidth(SIDEBAR_W)
+    W.Skin(pop, 0.97, 0.15)
+    pop:EnableMouse(true)
+    pop:Hide()
+    W.CloseOnOutsideClick(pop)
+    pop.checks = {}
+    pop.title = W.Section(pop, "Count these characters")
+    pop.title:SetPoint("TOPLEFT", 10, -8)
+    local allBtn = W.Button(pop, "All", 50, 18, function()
+        wipe(db().exclude); invT = nil; P.RefreshChars(); P.Refresh()
+    end, "Count every character.")
+    allBtn:SetPoint("TOPRIGHT", -8, -5)
     function P.RefreshChars()
         local stock = Inventory()
         local lst = {}
         for guid, c in pairs(stock.chars) do if c.name then lst[#lst + 1] = { guid = guid, c = c } end end
         table.sort(lst, function(a, b) return a.c.name < b.c.name end)
-        for _, chk in pairs(chars.checks) do chk:Hide() end
-        local cy = 0
+        for _, chk in pairs(pop.checks) do chk:Hide() end
+        local cy, counted = 28, 0
         for _, e in ipairs(lst) do
-            local chk = chars.checks[e.guid]
+            local chk = pop.checks[e.guid]
             if not chk then
                 local guid = e.guid
-                chk = W.Check(chars, ns.ClassColored(e.c.full or e.c.name, e.c.class),
+                chk = W.Check(pop, ns.ClassColored(e.c.full or e.c.name, e.c.class),
                     function() return not db().exclude[guid] end,
-                    function(v) db().exclude[guid] = (not v) or nil; invT = nil; P.Refresh() end,
+                    function(v) db().exclude[guid] = (not v) or nil; invT = nil; P.RefreshChars(); P.Refresh() end,
                     "Count this character's bags and bank in your stock.")
-                chars.checks[guid] = chk
+                pop.checks[guid] = chk
             end
             chk:ClearAllPoints()
-            chk:SetPoint("TOPLEFT", chars, "TOPLEFT", 0, -cy)
-            chk:SetPoint("RIGHT", chars, "RIGHT", 0, 0)
+            chk:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -cy)
+            chk:SetPoint("RIGHT", pop, "RIGHT", -10, 0)
             chk:Update()
             chk:Show()
             cy = cy + W.CHECK_ROW
+            if not db().exclude[e.guid] then counted = counted + 1 end
         end
-        chars:SetHeight(math.max(20, cy))
+        pop:SetHeight(cy + 8)
+        charBtn.text:SetText(("Characters: %d of %d counted"):format(counted, #lst))
     end
+    pop:HookScript("OnHide", function() pop.hiddenAt = GetTime() end)
+    function P.ToggleChars(anchor)
+        if pop:IsShown() then return pop:Hide() end
+        -- the click that closed it (outside click) must not open it again
+        if pop.hiddenAt and GetTime() - pop.hiddenAt < 0.3 then return end
+        P.RefreshChars()
+        pop:ClearAllPoints()
+        pop:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", -10, 4)
+        pop:Show()
+    end
+    side:HookScript("OnHide", function() pop:Hide() end)
 end
 
 -------------------------------------------------------------------------------
@@ -1242,6 +1408,10 @@ local function BuildList()
         h.text = W.Text(h, 10, W.DIM_A)
         h.text:SetAllPoints()
         h.text:SetJustifyH(col.align)
+        h.arrow = h:CreateTexture(nil, "OVERLAY")
+        h.arrow:SetSize(9, 8)
+        h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+        h.arrow:Hide()
         h.col = col
         h:SetScript("OnClick", function()
             if not col.sort then return end
@@ -1262,6 +1432,13 @@ local function BuildList()
         h:SetScript("OnLeave", GameTooltip_Hide)
         heads[#heads + 1] = h
     end
+    -- the sorted column, lightly tinted over the rows (no mouse)
+    colTint = CreateFrame("Frame", nil, list)
+    colTint:SetFrameLevel(list:GetFrameLevel() + 20)
+    colTint:EnableMouse(false)
+    colTint.tex = colTint:CreateTexture(nil, "OVERLAY")
+    colTint.tex:SetAllPoints()
+    colTint:Hide()
 
     -- rows
     local bodyY = headY - 22
@@ -1351,7 +1528,7 @@ local function BuildList()
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:SetScript("OnClick", function(self, button)
             if not self.id then return end
-            if button == "RightButton" then return ToggleFav(self.id) end
+            if button == "RightButton" then return OpenMenu(self.id) end
             if IsShiftKeyDown() then
                 local _, link = C_Item.GetItemInfo(self.id)
                 if link then ChatEdit_InsertLink(link) end

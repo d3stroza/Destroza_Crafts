@@ -87,6 +87,8 @@ local DEFAULTS = {
         firstSeen = {},      -- [itemID] = time it came into your stock
         snaps = {},          -- { { t, v = value, c = cost basis }, ... } one per AH scan
         exclude = {},        -- [guid] = true: character not counted
+        ignore = {},         -- [itemID] = true: left out everywhere
+        showIgnored = false,
         cat = "all", view = "all",
         sortKey = "gain", sortDesc = true, favFirst = true,
         topBy = "pct", topMin = 10000,
@@ -369,7 +371,7 @@ f:SetScript("OnEvent", function(_, event, name)
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength",
-                "portfolio.fav", "portfolio.lastPrice", "portfolio.firstSeen", "portfolio.snaps", "portfolio.exclude",
+                "portfolio.fav", "portfolio.ignore", "portfolio.lastPrice", "portfolio.firstSeen", "portfolio.snaps", "portfolio.exclude",
                 "portfolio.session", "portfolio.lastScan",
                 "su.done", "su.overrides" },
         }, Destroza_VendorCraftsDB)

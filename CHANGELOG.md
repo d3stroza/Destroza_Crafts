@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.18.4
+- Portfolio: the characters moved into a popup ("Characters: X of Y counted" in the sidebar) - with many characters the list ran out of the window. "All" counts every character again.
+- Portfolio: sorted column like in Vendor Crafts - sort arrow, accent-coloured header and the whole column lightly tinted.
+- Portfolio: right-click on an item (list and cards) opens a menu: add to / remove from favorites, ignore / stop ignoring, show only this category, search on the auction house (while it is open), link in chat, reset held time. The star still toggles a favorite with one click.
+- Portfolio: ignore items. Ignored items leave the list, the value, the cards and the alarms; Show > "Ignored items" lists them again (greyed out).
+
 ## v1.18.3
 - Fix: the "Top 3 at the auction house" switch could not be turned off.
 
