@@ -1083,7 +1083,8 @@ local ahPanel
 -- Top 3 panel on or off, per character (default on).
 function ns.Top3On() return not (ns.cdb and ns.cdb.ahTop3 == false) end
 function ns.SetTop3(v)
-    ns.cdb.ahTop3 = (not v) and false or nil
+    -- off is stored as false, on as nil (the default)
+    if v then ns.cdb.ahTop3 = nil else ns.cdb.ahTop3 = false end
     if ns.ahSwitch then ns.ahSwitch.check:Update() end
     if ns.OnAHToggle then ns.OnAHToggle() end
 end

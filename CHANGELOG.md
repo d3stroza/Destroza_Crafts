@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.18.3
+- Fix: the "Top 3 at the auction house" switch could not be turned off.
+
 ## v1.18.2
 - "Top 3 at the auction house" is now saved per character, and there is a switch for it right at the auction house (under Naowh's Scan Prices button), so characters that don't use it never see or calculate the panel. The switch in the window does the same.
 
