@@ -919,8 +919,9 @@ local function BuildSidebar(side)
         "Off (default): the top pick is the craft with the most profit for a bag full of crafts - what a right-click on Queue adds. On: the most profit in the planned crafting time.")
     Place(W.Check(side, "Top 3 at the auction house", function() return ns.Top3On() end,
         function(v) ns.SetTop3(v) end,
-        "The panel with the 3 best crafts under Naowh's Scan Prices button - for this character (also switchable right at the auction house). Building it recalculates every vendor craft when the auction house opens, which can cause a short stutter. Off: no panel and no calculation when you open the AH."),
+        "The panel with the 3 best crafts under Naowh's Scan Prices button, for all characters (also switchable right at the auction house). Building it recalculates every vendor craft when the auction house opens, which can cause a short stutter. Off (default): no panel and no calculation when you open the AH."),
         W.CHECK_ROW)
+    ns.top3Check = widgets[#widgets]
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
 
     local DEF = { minProfit = 0, minROI = 0, scanWarnHours = 24, addToQueue = true,
@@ -1099,12 +1100,12 @@ end
 -------------------------------------------------------------------------------
 local ahPanel
 
--- Top 3 panel on or off, per character (default on).
-function ns.Top3On() return not (ns.cdb and ns.cdb.ahTop3 == false) end
+-- Top 3 panel on or off, account-wide (default off).
+function ns.Top3On() return ns.db and ns.db.ahTop3On and true or false end
 function ns.SetTop3(v)
-    -- off is stored as false, on as nil (the default)
-    if v then ns.cdb.ahTop3 = nil else ns.cdb.ahTop3 = false end
+    ns.db.ahTop3On = v and true or false
     if ns.ahSwitch then ns.ahSwitch.check:Update() end
+    if ns.top3Check then ns.top3Check:Update() end
     if ns.OnAHToggle then ns.OnAHToggle() end
 end
 
@@ -1126,11 +1127,24 @@ local function BuildAHSwitch()
     end
     local c = W.Check(f, "Destroza: Top 3 crafts", function() return ns.Top3On() end,
         function(v) ns.SetTop3(v) end,
-        "Shows the 3 best vendor crafts here. Saved for this character.\n\nOff: no panel and no calculation when you open the auction house.")
+        "Shows the 3 best vendor crafts here (for all characters).\n\nOff (default): no panel and no calculation when you open the auction house.")
     c:SetPoint("LEFT", 8, 0)
     c:SetPoint("RIGHT", -6, 0)
     f.check = c
     ns.ahSwitch = f
+end
+
+-- Crafts and profit in the planned crafting time ("15 min"), never more
+-- than fit in your bags. Live-checked rows already carry live numbers.
+local function InTime(row)
+    if not row.profit or row.profit <= 0 or not row.planCrafts then return 0, 0 end
+    local n = row.planCrafts
+    if n > 0 then n = ns.CraftsThatFit(row, n) end
+    return row.profit * n, n
+end
+local function AHValue(row)
+    if ns.db.ahMode == "full" then return FullBags(row) end
+    return InTime(row)
 end
 
 local function BuildAH()
@@ -1154,16 +1168,37 @@ local function BuildAH()
         GameTooltip:Show()
     end)
     btn:HookScript("OnLeave", GameTooltip_Hide)
+    btn:SetWidth(140)
+    -- what the numbers mean: crafts in the planned time or a bag full
+    p.mode = W.Segment(p, {
+        { text = ("%d min"):format(ns.db.planMinutes or 15), get = function() return ns.db.ahMode ~= "full" end,
+          set = function() ns.db.ahMode = "time"; ns.PaintAHPick() end,
+          tip = "Rank and show the crafts by what they make in your planned crafting time (Vendor Crafts > Crafting time), as many as fit in your bags." },
+        { text = "Bags full", get = function() return ns.db.ahMode == "full" end,
+          set = function() ns.db.ahMode = "full"; ns.PaintAHPick() end,
+          tip = "Rank and show the crafts by what a bag full of crafts makes (full reagent stacks, or what the AH supply allows)." },
+    }, 24)
+    p.mode:SetPoint("LEFT", btn, "RIGHT", 8, 0)
+    p.mode:SetWidth(150)
+    -- AH sale on/off (the same setting as "Sell results on the AH")
+    p.sell = W.Check(p, "Sell results on AH", function() return ns.db.sellAH end, function(v)
+        ns.db.sellAH = v
+        if ns.sellAHCheck then ns.sellAHCheck:Update() end
+        if ns.PaintAHToggle then ns.PaintAHToggle() end
+        Recompute()
+        ns.PaintAHPick()
+    end, "Also sell the results on the AH (after the 5% cut) when that pays more than the vendor. Off: vendor only. Same setting as in the window.")
+    p.sell:SetPoint("LEFT", p.mode, "RIGHT", 12, 0)
+    p.sell:SetWidth(170)
     p.title = W.Text(p, 9, W.SECTION_A)
-    p.title:SetPoint("LEFT", btn, "RIGHT", 10, 0)
-    p.title:SetPoint("RIGHT", p, "RIGHT", -8, 0)
+    p.title:SetPoint("TOPLEFT", 10, -40)
     p.ver = W.Text(p, 9, 0.4)
     p.ver:SetPoint("TOPRIGHT", -6, -4)
     p.ver:SetJustifyH("RIGHT")
     p.ver:SetText("v" .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("Destroza_Crafts", "Version") or ""))
     -- Top 3: one line each - icon, name and crafts, spend, sell for, net
     -- profit, Queue. Column heads above.
-    local ROW_H, TOP = 34, -54
+    local ROW_H, TOP = 34, -56
     local COLS = { { "SPEND", 82, "Reagents for all crafts (what you carry counts at its price)." },
         { "SELL FOR", 82, "What the results bring back (AH after the 5% cut, or the vendor)." },
         { "NET PROFIT", 82, "Sell for minus spend." } }
@@ -1176,7 +1211,7 @@ local function BuildAH()
     p.head = {}
     for i, c in ipairs(COLS) do
         local h = W.Text(p, 9, W.SECTION_A)
-        h:SetPoint("TOPRIGHT", p, "TOPRIGHT", ColRight(i) - 4, -38)
+        h:SetPoint("TOPRIGHT", p, "TOPRIGHT", ColRight(i) - 4, -40)
         h:SetJustifyH("RIGHT")
         h:SetText(c[1])
         local hit = CreateFrame("Frame", nil, p)
@@ -1185,6 +1220,7 @@ local function BuildAH()
         W.Tip(hit, c[1]:sub(1, 1) .. c[1]:sub(2):lower(), c[3])
         p.head[i] = h
     end
+    p.title:SetPoint("RIGHT", p, "RIGHT", ColRight(1) - COLS[1][2] - 8, 0)
     p.lines = {}
     for i = 1, 3 do
         local l = CreateFrame("Frame", nil, p)
@@ -1200,8 +1236,22 @@ local function BuildAH()
         l.icon:SetSize(26, 26)
         l.icon:SetPoint("LEFT", 14, 0)
         l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        l.queue = W.Button(l, "Queue", Q_W, 22, function(self, button)
-            if l.row then RowClick({ data = l.row }, button, true) end
+        l.queue = W.Button(l, "Queue", Q_W, 22, function(self)
+            local row = l.row
+            if not row then return end
+            GameTooltip:Hide()
+            local _, nTime = InTime(row)
+            local nFull = FullCount(row)
+            W.OpenMenu(row.name or "Queue", {
+                { text = ("%d min crafting (%d crafts)"):format(ns.db.planMinutes or 15, nTime), disabled = nTime < 1,
+                  func = function() Add(row, nTime, true) end,
+                  tip = "As many crafts as your planned crafting time allows (Vendor Crafts > Crafting time), at most what fits in your bags." },
+                { text = ("Bags full (%d crafts)"):format(nFull), disabled = nFull < 1,
+                  func = function() Add(row, nFull, "full") end,
+                  tip = "As many as fit in your bags, rounded down to full reagent stacks." },
+                { text = "Choose the amount...", func = function() AmountMenu(row, true) end,
+                  tip = "1 stack, half the bags, the planned time or your own number." },
+            })
         end)
         l.queue:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         l.queue:SetPoint("RIGHT", -2, 0)
@@ -1209,9 +1259,7 @@ local function BuildAH()
             if not l.row then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(l.row.name or "Queue", 1, 1, 1)
-            local where = ns.db.addToQueue and "queue" or "materials for"
-            GameTooltip:AddLine("Left-click: " .. where .. " bags full", 0.6, 0.8, 1)
-            GameTooltip:AddLine("Right-click: choose the amount", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Click: choose - planned time, bags full or your own amount", 0.6, 0.8, 1)
             GameTooltip:AddLine("Empties Naowh's Craft Queue and Shopping List first, so only this craft is on them.", 1, 0.82, 0, true)
             GameTooltip:AddLine("The reagents go on Naowh's Shopping List - Check Prices there finds and buys them.", 0.85, 0.85, 0.85, true)
             GameTooltip:Show()
@@ -1250,13 +1298,13 @@ local function BuildAH()
     ahPanel = p
 end
 
--- The best crafts by net profit for a bag full (live result when checked) -
--- what Queue adds; always this, also with "Top pick by planned time" on.
+-- The best crafts by net profit in the panel's mode: the planned time
+-- ("15 min", default) or a bag full (live result when checked).
 -- Up to `k` you know; none known: the single best one you'd have to learn.
 local function TopRows(k)
     local known, any, anyV = {}, nil, 0
     for _, row in ipairs(ns.results or {}) do
-        local v, n = FullBags(row)
+        local v, n = AHValue(row)
         row.ahCrafts, row.ahProfit = n, v
         if ns.db.ignoredRecipes[row.spell] then v = 0 end
         if v > 0 then
@@ -1299,14 +1347,15 @@ function ns.PaintAHPick()
         if row then
             local lv = ns.LiveOf(row)
             local n, profit, sub = row.ahCrafts or 0, row.ahProfit or 0, nil
-            if lv then
-                sub = ("|cff66ccff%d of %d crafts pay off|r"):format(lv.n, lv.wanted)
+            local full = ns.db.ahMode == "full"
+            if full then
+                sub = lv and ("|cff66ccff%d of %d crafts pay off|r"):format(lv.n, lv.wanted) or ("bags full: %d crafts"):format(n)
             else
-                sub = ("bags full: %d crafts"):format(n)
+                sub = ("%d min: %d crafts"):format(ns.db.planMinutes or 15, n) .. (lv and "  |cff66ccfflive|r" or "")
             end
             if Suspect(row) then sub = SUSPECT_MARK .. sub end
-            -- what Queue really adds: full reagent stacks
-            local nr = ns.RoundToStacks(row, n)
+            -- bags full: what Queue really adds is full reagent stacks
+            local nr = full and ns.RoundToStacks(row, n) or n
             if nr < n and n > 0 then
                 profit = profit * nr / n
                 sub = sub .. ("  |cffbbbbbb-> %d (full stacks)|r"):format(nr)

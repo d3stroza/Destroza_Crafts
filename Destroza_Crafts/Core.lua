@@ -38,6 +38,8 @@ local DEFAULTS = {
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
     cookExtra = 0,
     ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
+    ahTop3On = false,        -- Top 3 crafts panel at the auction house (account-wide, off by default)
+    ahMode = "time",         -- the panel ranks by "time" (planned crafting time) or "full" (bags full)
     ignoredRecipes = {},     -- Vendor Crafts: [spell] = true, hidden (right-click > Ignore)
     showIgnoredRecipes = false,
     stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes

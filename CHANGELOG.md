@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.20.0
+- Auction house Top 3 panel:
+  - The switch is account-wide again and off by default - turn it on right at the auction house (or in the window).
+  - New choice on top: "15 min" (your planned crafting time, default) or "Bags full". It decides which 3 crafts are shown and what Spend, Sell for and Net profit mean.
+  - New switch "Sell results on AH" right in the panel (the same setting as in the window).
+  - Queue opens a menu: planned time (e.g. 15 min crafting), bags full, or choose the amount.
+
 ## v1.19.0
 - Right-click on a row now opens a menu instead of running an action, on every tab with a list:
   - Vendor Crafts: queue bags full, queue an amount (1 stack, half the bags, planned time, own number), ignore / stop ignoring the recipe, link in chat.
