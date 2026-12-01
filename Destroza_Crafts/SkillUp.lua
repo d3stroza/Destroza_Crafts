@@ -254,11 +254,16 @@ local function LearnRods()
     end
     if changed and SU.Refresh then SU.Refresh() end
 end
+-- Read once per opened profession window (and after learning a recipe), not
+-- on every list update - the list updates after every single craft.
 local rodEv = CreateFrame("Frame")
-for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE" }) do pcall(rodEv.RegisterEvent, rodEv, e) end
-local rodQueued = false
-rodEv:SetScript("OnEvent", function()
-    if rodQueued or not ns.db then return end
+for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do pcall(rodEv.RegisterEvent, rodEv, e) end
+local rodQueued, rodRead = false, false
+rodEv:SetScript("OnEvent", function(_, event)
+    if not ns.db then return end
+    if event == "TRADE_SKILL_SHOW" or event == "NEW_RECIPE_LEARNED" then rodRead = false end
+    if rodRead or rodQueued then return end
+    if event == "TRADE_SKILL_LIST_UPDATE" then rodRead = true end
     rodQueued = true
     C_Timer.After(1, function() rodQueued = false; pcall(LearnRods) end)
 end)

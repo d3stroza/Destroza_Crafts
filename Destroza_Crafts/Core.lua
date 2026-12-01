@@ -256,7 +256,7 @@ function ns.HasWandUser()
     return false
 end
 
-function ns.SaveMe()
+function ns.SaveMe(skillsOnly)
     local guid = UnitGUID("player")
     if not (guid and ns.db) then return end
     local nf = ns.Naowh()
@@ -267,6 +267,8 @@ function ns.SaveMe()
     me.realm, me.faction = MyRealm(), MyFaction()
     me.skills = {}
     for id, rank in pairs(ns.skills or {}) do me.skills[id] = rank end
+    -- a skill-up doesn't change which recipes you know: keep the list
+    if skillsOnly and me.known then return end
     me.known = {}
     if nf and nf.RecipeData and ns.Known then
         for id in pairs(me.skills) do
@@ -297,14 +299,18 @@ function ns.QueueSaveMe(learned)
         saveQueued = false
         local now = ns.ReadSkills()
         if not (firstSave or recipeLearned or not SameSkills(savedSkills, now)) then return end
+        local skillsOnly = not (firstSave or recipeLearned)
         firstSave, recipeLearned = false, false
         savedSkills = {}
         for id, rank in pairs(now) do savedSkills[id] = rank end
-        ns.SaveMe()
+        ns.SaveMe(skillsOnly)
         if ns.AutoRefresh then ns.AutoRefresh("profession skill or recipe changed") end
         -- Skill-Up tab: the route follows your skill live.
         if ns.SU and ns.SU.Refresh then ns.SU.Refresh() end
-        if ns.SUTracker then ns.SUTracker.Sync(not (ns.SU and ns.SU.PageShown())) end
+        -- The Tracker only moves on along the route it has: a skill point
+        -- doesn't need the whole route planned again (that is what lagged
+        -- while crafting). A newly learned recipe does.
+        if ns.SUTracker then ns.SUTracker.Sync(not skillsOnly and not (ns.SU and ns.SU.PageShown())) end
     end)
 end
 

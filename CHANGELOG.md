@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.20.6
+- Performance while crafting:
+  - Skill-Up Tracker: a skill point no longer plans the whole route again - the Tracker just moves on along the route it has. Only a newly learned recipe (or Refresh) plans again.
+  - A skill point no longer re-reads which recipes your character knows (only after learning one).
+  - The profession window's recipe requirements (rods, tools) are read once per opened window instead of after every craft.
+  - The "Queue bags full" / "Iron Oven" buttons in the profession window update at most once a second while your bags change.
+
 ## v1.20.5
 - Vendor Crafts: a click on a row (left or right) and on the "Best for you now" Queue button opens the menu - nothing is queued by accident any more. New in the menu: "15 min crafting (N crafts)" for your planned crafting time, with the Iron Oven safety net for cooking; "Bags full" shows what really fits; then choose the amount, ignore, link.
 - The amount menu's "Planned time" also subtracts the safety net for cooking.

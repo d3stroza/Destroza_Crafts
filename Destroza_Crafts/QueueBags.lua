@@ -244,9 +244,16 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "BAG_UPDATE_DELAYED" }) do pcall(ev.RegisterEvent, ev, e) end
+local bagQueued = false
 ev:SetScript("OnEvent", function(_, e)
     if e == "BAG_UPDATE_DELAYED" then
-        if myBtn and myBtn:IsVisible() then Paint() end
+        -- at most once a second while crafting (every craft changes the bags)
+        if bagQueued or not (myBtn and myBtn:IsVisible()) then return end
+        bagQueued = true
+        C_Timer.After(1, function()
+            bagQueued = false
+            if myBtn and myBtn:IsVisible() then Paint() end
+        end)
         return
     end
     if ticker then ticker:Cancel() end
