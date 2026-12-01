@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.22.1
+- Skill-Up: "Lock route" is now a switch with a lock symbol instead of a button (same style as the lock switches in Destroza_QoL).
+
 ## v1.22.0
 - Vendor Crafts: favorite star in front of every row (click to star / un-star), as on the Portfolio tab. It is the same star as in Naowh's profession window (per character), so both stay in sync.
 - New switch under Recipes: "Favorites first" - starred recipes stay on top whatever you sort by. "Naowh favorites only" is now called "Favorites only".

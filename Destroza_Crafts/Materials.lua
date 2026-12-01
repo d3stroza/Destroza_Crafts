@@ -258,7 +258,7 @@ function M.AddAll()
     end
     -- what you buy for is the route you follow: lock it
     if lastStep and ns.SU.LockRoute and not ns.SU.Plan(ns.SU.profID) and ns.SU.LockRoute() then
-        print(tag .. "route locked - it stays as it is until you finish it or click Unlock route.")
+        print(tag .. "route locked - it stays as it is until you finish it or switch off Lock route.")
         if ns.SU.Refresh then ns.SU.Refresh() end
     end
 end

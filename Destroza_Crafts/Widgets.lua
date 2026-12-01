@@ -272,6 +272,41 @@ function W.Check(parent, label, get, set, tip, icon)
 end
 
 -------------------------------------------------------------------------------
+-- Lock switch: the standard switch with a lock symbol on its left.
+-- Closed lock while on, open (dimmed) while off. Uses EllesmereUI's lock
+-- (Damage Meter media) when that is installed, else Blizzard's.
+-------------------------------------------------------------------------------
+local EUI_LOCK = "Interface\\AddOns\\EllesmereUIDamageMeters\\Media\\"
+local euiLock
+local function HasEUILock()
+    if euiLock == nil then
+        local get = C_AddOns and C_AddOns.GetAddOnInfo or GetAddOnInfo
+        local ok, name = false, nil
+        if get then ok, name = pcall(get, "EllesmereUIDamageMeters") end
+        euiLock = ok and type(name) == "string" or false
+    end
+    return euiLock
+end
+function W.LockIcon(locked)
+    if HasEUILock() then return EUI_LOCK .. (locked and "dm_locked.png" or "dm_unlocked.png") end
+    return locked and "Interface\\Buttons\\LockButton-Locked-Up" or "Interface\\Buttons\\LockButton-Unlocked-Up"
+end
+function W.LockCheck(parent, label, get, set, tip)
+    local row = W.Check(parent, label, get, set, tip, W.LockIcon(false))
+    row.icon:SetTexCoord(0, 1, 0, 1)
+    row.icon:SetSize(14, 14)
+    local function PaintIcon()
+        local on = get() and true or false
+        row.icon:SetTexture(W.LockIcon(on))
+        row.icon:SetVertexColor(1, 1, 1, on and 1 or 0.6)
+    end
+    local update = row.Update
+    function row:Update() update(self); PaintIcon() end
+    PaintIcon()
+    return row
+end
+
+-------------------------------------------------------------------------------
 -- Segmented control: one of several choices, side by side. The active one in
 -- the accent colour. items = { { text, get = fn -> bool, set = fn, tip }, ... }
 -- Width comes from the anchors (or SetWidth); seg:Update() repaints.

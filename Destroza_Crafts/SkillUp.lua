@@ -1244,7 +1244,7 @@ local function Warnings()
               "Turn off Tanning Rack / Spinning Wheel under Advanced if you have none." })
     end
     if SU.Plan(SU.profID) then
-        Add("info", "Route locked", "Route locked", { "The route stays as it is until you finish it or click Unlock route." })
+        Add("info", "Route locked", "Route locked", { "The route stays as it is until you finish it or switch off Lock route." })
     end
     return out
 end
@@ -1929,7 +1929,7 @@ end
 local function BuildList(list)
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
-    status:SetPoint("RIGHT", list, "RIGHT", -420, 0)
+    status:SetPoint("RIGHT", list, "RIGHT", -462, 0)
     local refresh = W.Button(list, "Refresh", 76, 20, function() Refresh() end)
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -2)
     local reset = W.Button(list, "Reset my picks", 110, 20, function()
@@ -1937,26 +1937,18 @@ local function BuildList(list)
         Refresh()
     end, "Forget the alternatives you picked for this profession.")
     reset:SetPoint("RIGHT", refresh, "LEFT", -6, 0)
-    local lockBtn = W.Button(list, "Lock route", 96, 20, function()
-        if SU.Plan(SU.profID) then SU.UnlockRoute() else SU.LockRoute() end
-        Refresh()
-    end, "Keeps this route from start to end: same crafts, even when prices change or you are a point or two ahead. Your skill only moves you along it; if you fall short, the step shows the extra crafts. Adding everything to the Shopping List locks the route too. Click again to unlock.")
-    lockBtn:SetPoint("RIGHT", reset, "LEFT", -6, 0)
-    local function PaintLock()
-        local locked = SU.Plan(SU.profID) and true or false
-        local r, g, b = W.Accent()
-        lockBtn.text:SetText(locked and "Unlock route" or "Lock route")
-        lockBtn.text:SetTextColor(locked and r or 1, locked and g or 1, locked and b or 1, 1)
-        if not lockBtn:IsMouseOver() then
-            W.SetBorder(lockBtn, locked and r or 1, locked and g or 1, locked and b or 1, locked and 0.7 or 0.15)
-        end
-    end
-    lockBtn:HookScript("OnLeave", PaintLock)
-    widgets[#widgets + 1] = { Update = PaintLock }
+    local lockBtn = W.LockCheck(list, "Lock route", function() return SU.Plan(SU.profID) and true or false end,
+        function(v)
+            if v then SU.LockRoute() else SU.UnlockRoute() end
+            Refresh()
+        end, "Keeps this route from start to end: same crafts, even when prices change or you are a point or two ahead. Your skill only moves you along it; if you fall short, the step shows the extra crafts. Adding everything to the Shopping List locks the route too. Switch off to unlock.")
+    lockBtn:SetSize(128, 20)
+    lockBtn:SetPoint("RIGHT", reset, "LEFT", -10, 0)
+    widgets[#widgets + 1] = lockBtn
     local trackBtn = W.Button(list, "Tracker", 76, 20, function()
         if ns.SUTracker then ns.SUTracker.Toggle() end
     end, "A small window for crafting: the step you are on, crafts left and your materials. Stays open without this window (also Ctrl + left-click on the minimap button).")
-    trackBtn:SetPoint("RIGHT", lockBtn, "LEFT", -6, 0)
+    trackBtn:SetPoint("RIGHT", lockBtn, "LEFT", -10, 0)
 
     local headBar = CreateFrame("Frame", nil, list)
     headBar:SetPoint("TOPLEFT", 0, -30)
