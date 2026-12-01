@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.18.0
+- New tab **Portfolio** replaces the Broker. Nothing to enter by hand any more:
+  - Stock: bags and bank of all your characters (EllesmereUI's offline inventory; without EllesmereUI Bags only the current character).
+  - Purchase prices: Naowh Forever's Ledger (AH and vendor purchases and sales of all characters). Cost basis is a moving average: each purchase adds to it, each sale takes out at the average.
+  - Value now: Naowh market price minus the 5% AH cut. Gain/loss in gold and percent per item; the gain is the highlighted value.
+- Cards on top: Portfolio value (with value history per AH scan, change this session / 7 / 30 days), Top gainers and Top losers (click "by %" to rank by gold), Realised profit (7 days / 30 days / all), Slow movers.
+- Views: All, Gainers, Losers, Rebuy, Slow movers; categories (Elixirs, Potions, Flasks, Food, Herbs, Ores, Bars, Cloth, Leather, Enchanting, ...) and a search box.
+- Favorites: star or right-click a row. Own category, optionally on top, and a price alarm after each new AH scan when a favorite moved by a set percent (chat + sound).
+- Rebuy signal (blue): the AH price is below what you paid on average. Slow mover (orange): in stock for a set number of days and not gaining.
+- Characters can be left out of the stock in the sidebar. 14-day price sparkline and 7-day change per item from Naowh's price history.
+- The old Broker data (lots, watchlist) is removed from the saved variables.
+- Sliders only recalculate when you let go of them (mouse wheel: after a short pause). Dragging the Skill-Up route handles no longer stutters.
+- Skill-Up Crafts: new narrow "Sell" column with an icon for what to do with each step's results (Vendor, Disenchant or Auction House; two icons when only part fits on the AH). Hover for the details.
+
 ## v1.17.1
 - Iron Oven safety net: default raised from 5 to 10 crafts (about 30 sec at a 3 sec cast); 15 sec was too tight in practice. If you still had the old default of 5, it moves to 10 once.
 

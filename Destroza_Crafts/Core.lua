@@ -81,16 +81,19 @@ local DEFAULTS = {
         chars = {},          -- [guid] = { cd = { [group] = expiry }, shaker = true }
         cdLength = {},       -- [group] = seconds, as seen in game
     },
-    broker = {               -- the Broker tab (account-wide)
-        items = {},          -- [itemID] = { kind = "invest"/"watch", added, name, target, buyBelow }
-        lots = {},           -- [itemID] = { { t, qty, left, unit, who, src }, ... } purchases
-        sales = {},          -- [itemID] = { { t, qty, unit, basis, covered, profit, who }, ... }
-        history = {},        -- [itemID] = { { t, p }, ... } market price per Naowh scan
-        seen = {},           -- mails already recorded
-        chars = {},          -- [guid] = { name, class, realm, items = { [itemID] = { bags, bank, mail } } }
-        view = "invest",
-        chatAlerts = true,
-        sound = true,
+    portfolio = {            -- the Portfolio tab (account-wide)
+        fav = {},            -- [itemID] = true
+        lastPrice = {},      -- [itemID] = AH price at the last scan (favorite alarm)
+        firstSeen = {},      -- [itemID] = time it came into your stock
+        snaps = {},          -- { { t, v = value, c = cost basis }, ... } one per AH scan
+        exclude = {},        -- [guid] = true: character not counted
+        cat = "all", view = "all",
+        sortKey = "gain", sortDesc = true, favFirst = true,
+        topBy = "pct", topMin = 10000,
+        realRange = "30d",
+        showNoBasis = true, showNoPrice = false, showJunk = false,
+        slowDays = 7, rebuyPct = 0,
+        alarm = true, alarmPct = 10, sound = true,
     },
     su = {                   -- the Skill-Up Crafts tab
         target = 300,
@@ -363,13 +366,16 @@ f:SetScript("OnEvent", function(_, event, name)
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "skillOnly", "vendorOnly",
                 "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
                 "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
-                "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "broker", "su" },
+                "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength",
-                "broker.items", "broker.lots", "broker.sales", "broker.history", "broker.seen", "broker.chars",
+                "portfolio.fav", "portfolio.lastPrice", "portfolio.firstSeen", "portfolio.snaps", "portfolio.exclude",
+                "portfolio.session", "portfolio.lastScan",
                 "su.done", "su.overrides" },
         }, Destroza_VendorCraftsDB)
         CopyDefaults(DEFAULTS, Destroza_VendorCraftsDB)
+        -- 1.18.0: the Broker tab is gone (Portfolio reads Naowh's Ledger instead)
+        Destroza_VendorCraftsDB.broker = nil
         ns.db = Destroza_VendorCraftsDB
         -- Master Chef comes in 5 ranks of 10%: snap older saved values onto a rank.
         ns.db.cookExtra = math.min(50, math.floor((ns.db.cookExtra or 0) / 10 + 0.5) * 10)

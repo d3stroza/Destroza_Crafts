@@ -6,7 +6,7 @@ local INF = math.huge
 local ROW_H = 22
 local SIDEBAR_W = 236
 local WIN_W, WIN_H = 1480, 866
--- settings folded in: just wide enough for the widest tab (Broker)
+-- settings folded in: just wide enough for the widest tab (Portfolio)
 local WIN_W_FOLDED = 1236
 local READY_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
@@ -1776,7 +1776,7 @@ local function Build()
     Tab("vendor", "Vendor Crafts", 250)
     Tab("skill", "Skill-Up Crafts", 380)
     Tab("transmute", "Transmutes", 510)
-    Tab("broker", "Broker", 640)
+    Tab("broker", "Portfolio", 640)
     Tab("writs", "Writs", 770)
     frame.PaintTabs = PaintTabs
 
@@ -1798,7 +1798,7 @@ local function Build()
 
     local prof = W.Button(frame, "Profiles", 70, 20, function()
         if _G.DestrozaProfiles then DestrozaProfiles.Open("vendorcrafts") end
-    end, "Account-wide settings profiles: a Default for every character, own choice per character, export and import. Recipes, Broker lots and Writs data are not part of it.")
+    end, "Account-wide settings profiles: a Default for every character, own choice per character, export and import. Recipes, Portfolio favorites and Writs data are not part of it.")
     prof:SetPoint("RIGHT", ver, "LEFT", -10, 0)
 
     local line = frame:CreateTexture(nil, "BORDER")

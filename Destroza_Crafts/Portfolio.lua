@@ -1,0 +1,1428 @@
+-- Destroza Crafts - Portfolio tab (replaces the Broker): what everything you
+-- own is worth now, what you paid for it and what you gained or lost.
+--
+-- Nothing to enter by hand:
+--  * Stock: bags and bank of every character from EllesmereUI's offline
+--    inventory (EllesmereUIBagsInventoryDB); without it only this character.
+--  * Purchase prices: Naowh Forever's Ledger (AH and vendor purchases and
+--    sales of all your characters). Cost basis = moving average: every
+--    purchase adds to the pool, every sale takes out at the average.
+--  * Value now: Naowh market price minus the 5% AH cut.
+--  * Price history: Naowh's daily medians (14 days) and our own snapshot of
+--    the total value at every new AH scan.
+local _, ns = ...
+local W = ns.W
+
+local AH_CUT = 0.05
+local ROW_H = 26
+local SIDEBAR_W = 236
+local SNAPS_MAX = 200
+local SPARK_DAYS = 14
+local DAY = 86400
+local TAG = "|cffffd200Destroza Portfolio:|r "
+local TOP_N = 5
+local CARD_H = 150
+
+local P = {}
+ns.Broker = P          -- UI.lua refreshes the tab through ns.Broker
+ns.Portfolio = P
+
+local function db() return ns.db.portfolio end
+local function Naowh() return ns.Naowh() end
+
+-------------------------------------------------------------------------------
+-- Prices
+-------------------------------------------------------------------------------
+local function Market(id)
+    local nf = Naowh()
+    local p = nf and nf.AuctionPrice and nf.AuctionPrice(id)
+    if p and p > 0 then return p end
+end
+local function AfterCut(p) return p and math.floor(p * (1 - AH_CUT)) end
+local function Listed(id)
+    local nf = Naowh()
+    return nf and nf.AuctionListed and nf.AuctionListed(id)
+end
+local function History()
+    local nf = Naowh()
+    return nf and nf.Market and nf.Market.History
+end
+
+-------------------------------------------------------------------------------
+-- Categories (item class/subclass, names as fallback - Classic data often
+-- files elixirs or herbs under the generic "Consumable" / "Trade Goods")
+-------------------------------------------------------------------------------
+local CATS = {
+    { key = "all",       name = "All items" },
+    { key = "fav",       name = "Favorites" },
+    { key = "elixir",    name = "Elixirs" },
+    { key = "potion",    name = "Potions" },
+    { key = "flask",     name = "Flasks" },
+    { key = "food",      name = "Food & Drink" },
+    { key = "scroll",    name = "Scrolls" },
+    { key = "consum",    name = "Other consumables" },
+    { key = "herb",      name = "Herbs" },
+    { key = "ore",       name = "Ores" },
+    { key = "bar",       name = "Bars" },
+    { key = "stone",     name = "Stone & Gems" },
+    { key = "cloth",     name = "Cloth" },
+    { key = "leather",   name = "Leather" },
+    { key = "elemental", name = "Elemental" },
+    { key = "enchant",   name = "Enchanting" },
+    { key = "cooking",   name = "Meat & Fish" },
+    { key = "parts",     name = "Engineering parts" },
+    { key = "trade",     name = "Other trade goods" },
+    { key = "recipe",    name = "Recipes" },
+    { key = "gear",      name = "Gear" },
+    { key = "other",     name = "Other" },
+}
+P.CATS = CATS
+
+local HERBS = {}
+for _, n in ipairs({ "Peacebloom", "Silverleaf", "Earthroot", "Mageroyal", "Briarthorn", "Swiftthistle",
+    "Stranglekelp", "Bruiseweed", "Wild Steelbloom", "Grave Moss", "Kingsblood", "Liferoot", "Fadeleaf",
+    "Goldthorn", "Khadgar's Whisker", "Wintersbite", "Firebloom", "Purple Lotus", "Arthas' Tears", "Sungrass",
+    "Blindweed", "Ghost Mushroom", "Gromsblood", "Golden Sansam", "Dreamfoil", "Mountain Silversage",
+    "Plaguebloom", "Icecap", "Black Lotus", "Wildvine", "Bloodthistle" }) do HERBS[n] = true end
+
+local catCache = {}
+local function Categorize(id)
+    local c = catCache[id]
+    if c then return c end
+    local _, itemType, subType, _, _, classID = C_Item.GetItemInfoInstant(id)
+    local name = C_Item.GetItemNameByID(id)
+    if not classID then return "other" end
+    if not name then return "other", true end     -- not cached yet: don't remember
+    subType = subType or ""
+    if classID == 0 then
+        if subType == "Elixir" or name:find("Elixir") then c = "elixir"
+        elseif subType == "Potion" or name:find("Potion") then c = "potion"
+        elseif subType == "Flask" or name:find("^Flask") then c = "flask"
+        elseif subType == "Food & Drink" then c = "food"
+        elseif subType == "Scroll" or name:find("^Scroll of") then c = "scroll"
+        else c = "consum" end
+    elseif classID == 7 then
+        if subType == "Herb" or HERBS[name] then c = "herb"
+        elseif name:find(" Ore$") then c = "ore"
+        elseif name:find(" Bar$") then c = "bar"
+        elseif subType == "Metal & Stone" or name:find("Stone$") then c = "stone"
+        elseif subType == "Cloth" or name:find("Cloth$") or name:find("^Bolt of") then c = "cloth"
+        elseif subType == "Leather" or name:find("Leather$") or name:find("Hide$") or name:find("Scale$") then c = "leather"
+        elseif subType == "Elemental" or name:find("^Essence of") or name:find("^Elemental") or name:find("^Heart of")
+            or name:find("^Core of") or name:find("^Globe of") or name:find("^Breath of") or name:find("^Living Essence") then c = "elemental"
+        elseif subType == "Enchanting" or name:find("Dust$") or name:find("Essence$") or name:find("Shard$") then c = "enchant"
+        elseif subType == "Meat" or subType == "Cooking" or name:find("Meat$") or name:find("Fish") or name:find("Flank$") then c = "cooking"
+        elseif subType == "Parts" or subType == "Explosives" or subType == "Devices" then c = "parts"
+        else c = "trade" end
+    elseif classID == 3 then c = "stone"
+    elseif classID == 9 then c = "recipe"
+    elseif classID == 2 or classID == 4 then c = "gear"
+    else c = "other" end
+    catCache[id] = c
+    return c
+end
+
+-------------------------------------------------------------------------------
+-- Stock: every character's bags and bank (EllesmereUI), at most once a second
+-------------------------------------------------------------------------------
+local inv, invT, invFull
+local function AddCount(t, id, guid, field, n)
+    local e = t[id]
+    if not e then e = { n = 0, per = {} }; t[id] = e end
+    e.n = e.n + n
+    local pc = e.per[guid]
+    if not pc then pc = { bags = 0, bank = 0 }; e.per[guid] = pc end
+    pc[field] = pc[field] + n
+end
+
+local function Inventory()
+    local now = GetTime()
+    if inv and invT and now - invT < 1 then return inv, invFull end
+    local items, chars = {}, {}
+    local euiDB = _G.EllesmereUIBagsInventoryDB
+    local excluded = db().exclude
+    if type(euiDB) == "table" and type(euiDB.chars) == "table" then
+        for guid, c in pairs(euiDB.chars) do
+            if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") then
+                chars[guid] = { name = c.name and (c.name:match("^(%S+)") or c.name), full = c.name, class = c.class,
+                    bankT = c.bankTime }
+                if not excluded[guid] then
+                    for _, field in ipairs({ "bags", "bank" }) do
+                        local list = c[field]
+                        if type(list) == "table" then
+                            for _, t in pairs(list) do
+                                if type(t) == "table" and type(t.items) == "table" then
+                                    for slot, str in pairs(t.items) do
+                                        local id = type(str) == "string" and tonumber(str:match("item:(%d+)"))
+                                        if id then
+                                            AddCount(items, id, guid, field, (type(t.counts) == "table" and t.counts[slot]) or 1)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        invFull = true
+    else
+        -- no EllesmereUI Bags: only what this character carries
+        invFull = false
+        local guid = UnitGUID("player") or "me"
+        chars[guid] = { name = UnitName("player"), class = select(2, UnitClass("player")) }
+        local GetSlots, GetInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+        for bag = 0, NUM_BAG_SLOTS or 4 do
+            for slot = 1, GetSlots(bag) do
+                local info = GetInfo(bag, slot)
+                if info then AddCount(items, info.itemID, guid, "bags", info.stackCount or 1) end
+            end
+        end
+    end
+    inv, invT = { items = items, chars = chars }, now
+    return inv, invFull
+end
+P.Inventory = Inventory
+
+-------------------------------------------------------------------------------
+-- Purchases and sales from Naowh's Ledger. Rebuilt only when the Ledger grew.
+-------------------------------------------------------------------------------
+local model, modelSig
+local function LedgerChars()
+    local nf = Naowh()
+    local acc = nf and nf.AccountSettings and nf.AccountSettings()
+    local store = acc and acc.marketLedger
+    local out = {}
+    if type(store) ~= "table" then return out end
+    for _, data in pairs(store) do
+        if type(data) == "table" and type(data.at) == "table" then out[#out + 1] = data end
+    end
+    return out
+end
+
+local function BuildModel()
+    local chars = LedgerChars()
+    local sig = #chars
+    for _, d in ipairs(chars) do sig = sig * 31 + #d.at + (d.at[#d.at] or 0) % 100000 end
+    if model and sig == modelSig then return model end
+    local ev = {}
+    for _, d in ipairs(chars) do
+        local at, kind, item, qty, amount = d.at, d.kind, d.item, d.qty, d.amount
+        for i = 1, #at do
+            local k = kind[i]
+            if (k == "auction" or k == "vendor") and type(item[i]) == "number" and item[i] > 0
+                and (qty[i] or 0) > 0 and amount[i] and amount[i] ~= 0 then
+                ev[#ev + 1] = { at[i], item[i], qty[i], amount[i], k }
+            end
+        end
+    end
+    table.sort(ev, function(a, b) return a[1] < b[1] end)
+    local items, sales = {}, {}
+    for _, e in ipairs(ev) do
+        local t, id, q, amount = e[1], e[2], e[3], e[4]
+        local m = items[id]
+        if not m then
+            m = { pool = 0, cost = 0, buyQty = 0, buyCost = 0, buys = 0 }
+            items[id] = m
+        end
+        if amount < 0 then
+            if m.pool <= 0 then m.pool, m.cost, m.since = 0, 0, t end
+            m.pool, m.cost = m.pool + q, m.cost - amount
+            m.buyQty, m.buyCost, m.buys = m.buyQty + q, m.buyCost - amount, m.buys + 1
+            m.lastBuy, m.lastBuyUnit = t, -amount / q
+            m.firstBuy = m.firstBuy or t
+        else
+            local covered = math.min(q, math.max(0, m.pool))
+            local costOut = covered > 0 and m.cost / m.pool * covered or 0
+            local proceedsCov = amount * covered / q
+            if covered > 0 then
+                m.pool, m.cost = m.pool - covered, m.cost - costOut
+                if m.pool <= 0 then m.pool, m.cost = 0, 0 end
+            end
+            sales[#sales + 1] = { t = t, id = id, qty = q, proceeds = amount, covered = covered,
+                profit = covered > 0 and (proceedsCov - costOut) or nil, kind = e[5] }
+        end
+    end
+    model, modelSig = { items = items, sales = sales, any = #chars > 0 }, sig
+    return model
+end
+P.BuildModel = BuildModel
+
+-------------------------------------------------------------------------------
+-- Rows: one per item you own (plus, for the Rebuy view, items you bought
+-- before and don't own any more)
+-------------------------------------------------------------------------------
+local all = {}          -- every row, unfiltered (for cards and counts)
+local byID = {}
+
+local function Sellable(id)
+    local _, _, quality, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(id)
+    if bindType == 1 or bindType == 4 then return false end     -- BoP / quest items never go to the AH
+    return true, quality
+end
+
+local function DaysHeld(r)
+    if not r.since then return 0 end
+    return (time() - r.since) / DAY
+end
+
+local function Compute()
+    local stock, full = Inventory()
+    local m = BuildModel()
+    local o = db()
+    wipe(all)
+    wipe(byID)
+    local now = time()
+    local seen = o.firstSeen
+    local function Row(id, e)
+        local ok, quality = Sellable(id)
+        if not ok then return end
+        if quality == 0 and not o.showJunk then return end
+        local price = Market(id)
+        local net = AfterCut(price)
+        local mi = m.items[id]
+        local held = e and e.n or 0
+        local r = { id = id, held = held, per = e and e.per, price = price, net = net, quality = quality,
+            listed = Listed(id), m = mi }
+        r.value = net and net * held or nil
+        if mi and mi.pool > 0 and held > 0 then
+            r.costed = math.min(mi.pool, held)
+            r.avg = mi.cost / mi.pool
+            r.basis = r.avg * r.costed
+            if net then
+                r.gain = net * r.costed - r.basis
+                r.pct = r.basis > 0 and r.gain / r.basis * 100 or nil
+            end
+        end
+        if mi and mi.buyQty > 0 then
+            r.lifeAvg = mi.buyCost / mi.buyQty
+            if price and (r.listed == nil or r.listed > 0) then
+                r.rebuy = price <= r.lifeAvg * (1 - (o.rebuyPct or 0) / 100)
+            end
+        end
+        -- holding since: first seen in stock, or the purchase that started the current pool
+        if held > 0 then
+            local since = seen[id]
+            if mi and mi.since and mi.pool > 0 and (not since or mi.since < since) then since = mi.since end
+            if not since then since = now end
+            if full then seen[id] = since end
+            r.since = since
+        end
+        if net == nil and held > 0 and not o.showNoPrice then return end
+        if held > 0 and not r.basis and not o.showNoBasis then r.hiddenNoBasis = true end
+        r.cat = Categorize(id)
+        local h = History()
+        r.d7 = h and h.Change and h.Change(id, 7) or nil
+        if held > 0 then
+            local days = DaysHeld(r)
+            if days >= (o.slowDays or 7) then
+                if r.pct then r.slow = r.pct <= 0
+                else r.slow = (r.d7 or 0) <= 0 end
+            end
+        end
+        all[#all + 1] = r
+        byID[id] = r
+        return r
+    end
+    for id, e in pairs(stock.items) do Row(id, e) end
+    for id, mi in pairs(m.items) do
+        if not byID[id] and mi.buyQty > 0 and not (stock.items[id]) then
+            local r = Row(id, nil)
+            if r then r.gone = true end
+        end
+    end
+    -- forget "holding since" for items no longer in stock (only with the full picture)
+    if full then
+        for id in pairs(seen) do if not stock.items[id] then seen[id] = nil end end
+    end
+    return all
+end
+
+local function Totals()
+    local value, basis, gain = 0, 0, 0
+    for _, r in ipairs(all) do
+        if r.held > 0 then
+            value = value + (r.value or 0)
+            if r.basis and r.gain then basis = basis + r.basis; gain = gain + r.gain end
+        end
+    end
+    return value, basis, gain
+end
+P.Totals = Totals
+
+-------------------------------------------------------------------------------
+-- Snapshot (each new AH scan): total value for the history, favorite alarm
+-------------------------------------------------------------------------------
+local function Alert(text)
+    print(TAG .. text)
+    if db().sound and PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master") end
+end
+
+local function ItemName(id) return C_Item.GetItemNameByID(id) or ("item " .. id) end
+local function ItemLink(id)
+    local _, link = C_Item.GetItemInfo(id)
+    return link or ItemName(id)
+end
+
+function P.Snapshot(force)
+    local nf = Naowh()
+    local scan = nf and nf.AuctionScanTime and nf.AuctionScanTime()
+    local o = db()
+    if not scan or (scan == o.lastScan and not force) then return end
+    local fresh = scan ~= o.lastScan
+    o.lastScan = scan
+    Compute()
+    local value, basis = Totals()
+    if fresh then
+        local s = o.snaps
+        if not (s[#s] and s[#s].t == scan) then s[#s + 1] = { t = scan, v = value, c = basis } end
+        while #s > SNAPS_MAX do table.remove(s, 1) end
+        -- favorite alarm
+        for id in pairs(o.fav) do
+            local p = Market(id)
+            local last = o.lastPrice[id]
+            if p and last and last > 0 and o.alarm then
+                local ch = (p - last) / last * 100
+                if math.abs(ch) >= (o.alarmPct or 10) then
+                    Alert(("%s %s %.0f%% since the last scan: %s -> %s."):format(ItemLink(id),
+                        ch > 0 and "|cff50e050rose|r" or "|cffff6060fell|r", math.abs(ch), ns.Money(last), ns.Money(p)))
+                end
+            end
+            o.lastPrice[id] = p or o.lastPrice[id]
+        end
+    end
+    if P.Refresh then P.Refresh() end
+end
+
+-------------------------------------------------------------------------------
+-- UI
+-------------------------------------------------------------------------------
+local page, list, rows, status, emptyText, heads, cards, search, viewSeg
+local widgets = {}
+local display = {}
+local offset = 0
+local searchText = ""
+local spark = {}
+
+local COLS = {
+    { key = "fav",   head = "",            w = 18,  align = "CENTER" },
+    { key = "item",  head = "Item",        w = 250, align = "LEFT",  sort = "item" },
+    { key = "held",  head = "Qty",         w = 50,  align = "RIGHT", sort = "held" },
+    { key = "avg",   head = "Avg cost",    w = 90,  align = "RIGHT", sort = "avg" },
+    { key = "net",   head = "Now",         w = 90,  align = "RIGHT", sort = "net" },
+    { key = "value", head = "Value",       w = 100, align = "RIGHT", sort = "value" },
+    { key = "gain",  head = "Gain",        w = 110, align = "LEFT",  sort = "gain" },
+    { key = "pct",   head = "%",           w = 60,  align = "RIGHT", sort = "pct" },
+    { key = "trend", head = "14 days",     w = 92,  align = "LEFT" },
+    { key = "d7",    head = "7d",          w = 56,  align = "RIGHT", sort = "d7" },
+    { key = "since", head = "Held",        w = 60,  align = "RIGHT", sort = "since" },
+}
+local COL_TIPS = {
+    item = "Click: sort by name.",
+    held = "How many you own on all counted characters (bags and bank, as EllesmereUI last saw them).",
+    avg = "What you paid per item on average (Naowh Ledger: AH and vendor purchases). Moving average: sales take out at the average.",
+    net = "Naowh market price minus the 5% AH cut - what one sells for now.",
+    value = "Qty x Now.",
+    gain = "Gain or loss on the items you bought: (Now - Avg cost) x bought items you still own.",
+    pct = "Gain in percent of what you paid.",
+    trend = "Naowh's daily median price, last 14 days.",
+    d7 = "Price change over the last 7 days (Naowh).",
+    since = "How long the item has been in your stock.",
+}
+
+local function Pct(v)
+    if not v then return "|cff777777-|r" end
+    local col = v > 0.5 and ns.GREEN or v < -0.5 and ns.RED or "bbbbbb"
+    return ("|cff%s%s%.0f%%|r"):format(col, v > 0 and "+" or "", v)
+end
+local function Gain(v)
+    if not v then return "|cff777777-|r" end
+    if v >= 0 then return ns.MoneyTone(v, "gain") end
+    return ns.MoneyTone(-v, "cost")
+end
+local function Days(d)
+    if d < 1 then return "<1d" end
+    return math.floor(d) .. "d"
+end
+
+local function InView(r)
+    local o = db()
+    local v = o.view
+    if v == "rebuy" then
+        if not r.rebuy then return false end
+    else
+        if r.gone then return false end
+        if r.hiddenNoBasis and v ~= "slow" then return false end
+        if v == "gainers" and not (r.gain and r.gain > 0) then return false end
+        if v == "losers" and not (r.gain and r.gain < 0) then return false end
+        if v == "slow" and not r.slow then return false end
+    end
+    if o.cat == "fav" then
+        if not o.fav[r.id] then return false end
+    elseif o.cat ~= "all" and r.cat ~= o.cat then
+        return false
+    end
+    if searchText ~= "" then
+        local n = C_Item.GetItemNameByID(r.id)
+        if not (n and n:lower():find(searchText, 1, true)) then return false end
+    end
+    return true
+end
+
+local SORTERS = {
+    item = function(r) return C_Item.GetItemNameByID(r.id) or "" end,
+    held = function(r) return r.held end,
+    avg = function(r) return r.avg or r.lifeAvg end,
+    net = function(r) return r.net end,
+    value = function(r) return r.value end,
+    gain = function(r) return r.gain end,
+    pct = function(r) return r.pct end,
+    d7 = function(r) return r.d7 end,
+    since = function(r) return r.since and -r.since end,
+}
+
+local function Rows()
+    wipe(display)
+    for _, r in ipairs(all) do if InView(r) then display[#display + 1] = r end end
+    local o = db()
+    local key = SORTERS[o.sortKey] and o.sortKey or "gain"
+    local get, desc = SORTERS[key], o.sortDesc
+    table.sort(display, function(a, b)
+        local fa, fb = o.fav[a.id] and 1 or 0, o.fav[b.id] and 1 or 0
+        if o.favFirst and fa ~= fb then return fa > fb end
+        local x, y = get(a), get(b)
+        if x == nil and y == nil then return a.id < b.id end
+        if x == nil then return false end
+        if y == nil then return true end
+        if x == y then return a.id < b.id end
+        if desc then return x > y end
+        return x < y
+    end)
+    return display
+end
+
+local function PaintSpark(sp, id)
+    local h = History()
+    local series = h and h.Series and h.Series(id, spark)
+    local lo, hi
+    if series then
+        for i = 1, SPARK_DAYS do
+            local v = series[i]
+            if v then lo = math.min(lo or v, v); hi = math.max(hi or v, v) end
+        end
+    end
+    local r, g, b = W.Accent()
+    for i, bar in ipairs(sp.bars) do
+        local v = series and series[i]
+        if v and hi then
+            local hgt = hi > lo and (2 + 16 * (v - lo) / (hi - lo)) or 9
+            bar:SetHeight(hgt)
+            bar:SetColorTexture(r, g, b, i == SPARK_DAYS and 1 or 0.55)
+            bar:Show()
+        else
+            bar:Hide()
+        end
+    end
+end
+
+local function ScanBadge()
+    local age = ns.ScanAge()
+    if not age then return "|cffff5050No AH scan yet - scan the auction house with Naowh.|r" end
+    local warn = (ns.db.scanWarnHours or 24) * 3600
+    local h = age / 3600
+    local txt = h < 1 and (math.max(1, math.floor(age / 60)) .. " min") or (math.floor(h) .. " h")
+    local col, rgb
+    if age > warn then col, rgb = "ff5050", "255:80:80"
+    elseif age >= 3600 then col, rgb = "ffd200", "255:210:0"
+    else col, rgb = "40ff40", "64:255:64" end
+    return ("|TInterface\\Buttons\\WHITE8X8:8:8:0:0:8:8:0:8:0:8:%s|t |cff%sAH scan %s old|r"):format(rgb, col, txt)
+end
+
+-- "Top" lists for the cards
+local function Top(filter, key, desc, n)
+    local out = {}
+    for _, r in ipairs(all) do if filter(r) then out[#out + 1] = r end end
+    table.sort(out, function(a, b)
+        local x, y = a[key] or 0, b[key] or 0
+        if desc then return x > y end
+        return x < y
+    end)
+    for i = n + 1, #out do out[i] = nil end
+    return out
+end
+
+local function SnapAt(when)
+    local s = db().snaps
+    local best
+    for i = #s, 1, -1 do
+        if s[i].t <= when then best = s[i]; break end
+    end
+    return best
+end
+
+local function PaintCards()
+    local o = db()
+    local value, basis, gain = Totals()
+    -- 1: Portfolio value
+    local c = cards.value
+    c.big:SetText(ns.Money(value))
+    c.l1:SetText(("Paid for bought items: %s"):format(ns.Money(basis)))
+    c.l2:SetText(("Open gain: %s  %s"):format(Gain(gain), Pct(basis > 0 and gain / basis * 100 or nil)))
+    local function Since(label, snap)
+        if not snap then return label .. " |cff777777-|r" end
+        return label .. " " .. Gain(value - snap.v)
+    end
+    c.l3:SetText(Since("Session:", o.session and { v = o.session.v }) .. "   " ..
+        Since("7d:", SnapAt(time() - 7 * DAY)) .. "   " .. Since("30d:", SnapAt(time() - 30 * DAY)))
+    -- value history bars
+    local s = o.snaps
+    local n = #c.bars
+    local first = math.max(1, #s - n + 1)
+    local lo, hi
+    for i = first, #s do lo = math.min(lo or s[i].v, s[i].v); hi = math.max(hi or s[i].v, s[i].v) end
+    local r, g, b = W.Accent()
+    for i = 1, n do
+        local snap = s[first + i - 1]
+        local bar = c.bars[i]
+        if snap and hi then
+            bar:SetHeight(hi > lo and (2 + 24 * (snap.v - lo) / (hi - lo)) or 13)
+            bar:SetColorTexture(r, g, b, 0.6)
+            bar:Show()
+            bar.snap = snap
+        else
+            bar:Hide()
+        end
+    end
+
+    -- 2 + 3: winners / losers
+    local key = o.topBy == "gold" and "gain" or "pct"
+    local min = o.topMin or 0
+    local function Ok(r) return r.held > 0 and r.gain and r.basis and r.basis >= min end
+    local function Fill(card, list, empty)
+        for i, line in ipairs(card.lines) do
+            local r = list[i]
+            if r then
+                line.id = r.id
+                line.icon:SetTexture(C_Item.GetItemIconByID(r.id) or 134400)
+                line.icon:Show()
+                line.name:SetText(C_Item.GetItemNameByID(r.id) or "...")
+                line.val:SetText(o.topBy == "gold" and Gain(r.gain) or Pct(r.pct))
+                line:Show()
+            else
+                line.id = nil
+                line:Hide()
+            end
+        end
+        card.empty:SetText(#list == 0 and empty or "")
+    end
+    cards.win.sub:SetText(o.topBy == "gold" and "by gold" or "by %")
+    cards.lose.sub:SetText(o.topBy == "gold" and "by gold" or "by %")
+    Fill(cards.win, Top(function(r) return Ok(r) and r.gain > 0 end, key, true, TOP_N), "Nothing in plus yet.")
+    Fill(cards.lose, Top(function(r) return Ok(r) and r.gain < 0 end, key, false, TOP_N), "Nothing in minus.")
+
+    -- 4: realised profit
+    local m = BuildModel()
+    local range = o.realRange or "30d"
+    local from = range == "7d" and time() - 7 * DAY or range == "30d" and time() - 30 * DAY or 0
+    local profit, sales, sold, best, bestV = 0, 0, 0, nil, nil
+    local per = {}
+    for i = #m.sales, 1, -1 do
+        local e = m.sales[i]
+        if e.t < from then break end
+        sales = sales + e.proceeds
+        sold = sold + e.qty
+        if e.profit then
+            profit = profit + e.profit
+            per[e.id] = (per[e.id] or 0) + e.profit
+        end
+    end
+    for id, v in pairs(per) do if not bestV or v > bestV then best, bestV = id, v end end
+    local rc = cards.real
+    rc.big:SetText(Gain(math.floor(profit + 0.5)))
+    rc.l1:SetText(("All sales (AH + vendor): %s"):format(ns.Money(sales)))
+    rc.l2:SetText(("%d items sold"):format(sold))
+    rc.l3:SetText(best and ("Best: %s %s"):format(C_Item.GetItemNameByID(best) or "?", Gain(math.floor(bestV + 0.5))) or "")
+    rc.seg:Update()
+    rc:Tint(profit > 0 and "gain" or profit < 0 and "cost" or nil)
+    cards.value:Tint(gain > 0 and "gain" or gain < 0 and "cost" or nil)
+
+    -- 5: slow movers
+    local slow = Top(function(r) return r.slow and r.held > 0 end, "since", false, 4)
+    local count = 0
+    for _, r in ipairs(all) do if r.slow and r.held > 0 then count = count + 1 end end
+    local sc = cards.slow
+    sc.sub:SetText(("%d items, %d+ days"):format(count, o.slowDays or 7))
+    for i, line in ipairs(sc.lines) do
+        local r = slow[i]
+        if r then
+            line.id = r.id
+            line.icon:SetTexture(C_Item.GetItemIconByID(r.id) or 134400)
+            line.name:SetText(C_Item.GetItemNameByID(r.id) or "...")
+            line.val:SetText(Days(DaysHeld(r)) .. "  " .. (r.pct and Pct(r.pct) or Pct(r.d7)))
+            line:Show()
+        else
+            line.id = nil
+            line:Hide()
+        end
+    end
+    sc.empty:SetText(count == 0 and "Nothing lies around for long." or "")
+end
+
+local function PaintHeads()
+    local o = db()
+    for _, h in ipairs(heads) do
+        local col = h.col
+        local txt = col.head
+        if col.sort and o.sortKey == col.sort then txt = txt .. (o.sortDesc and " v" or " ^") end
+        h.text:SetText(txt)
+    end
+end
+
+local catCounts = {}
+local function Paint()
+    if not page or not page:IsShown() then return end
+    local o = db()
+    Rows()
+    wipe(catCounts)
+    for _, r in ipairs(all) do
+        if not r.gone and not r.hiddenNoBasis then
+            catCounts[r.cat] = (catCounts[r.cat] or 0) + 1
+            catCounts.all = (catCounts.all or 0) + 1
+            if o.fav[r.id] then catCounts.fav = (catCounts.fav or 0) + 1 end
+        end
+    end
+    if P.PaintCats then P.PaintCats() end
+    local max = math.max(0, #display - #rows)
+    offset = math.max(0, math.min(offset, max))
+    for i, line in ipairs(rows) do
+        local r = display[i + offset]
+        line.r = r
+        if r then
+            local id = r.id
+            line.id = id
+            line.icon:SetTexture(C_Item.GetItemIconByID(id) or 134400)
+            line.icon:Show()
+            local name = C_Item.GetItemNameByID(id)
+            local col = r.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[r.quality]
+            local tags = ""
+            if r.rebuy then tags = tags .. "  |cff40c0ffREBUY|r" end
+            if r.slow then tags = tags .. "  |cffff9933SLOW|r" end
+            line.cells.item:SetText((col and col.hex or "|cffffffff") .. (name or "...") .. "|r" .. tags)
+            line.star:SetText(o.fav[id] and "|cffffd200*|r" or "|cff444444*|r")
+            line.cells.held:SetText(r.gone and "|cff7777770|r" or tostring(r.held))
+            line.cells.avg:SetText(r.avg and ns.Money(r.avg) or (r.lifeAvg and ("|cff888888" .. ns.Money(r.lifeAvg) .. "|r") or "|cff777777-|r"))
+            line.cells.net:SetText(r.net and ns.Money(r.net) or "|cff777777no price|r")
+            line.cells.value:SetText(r.value and ns.Money(r.value) or "|cff777777-|r")
+            line.cells.pct:SetText(Pct(r.pct))
+            line.cells.d7:SetText(Pct(r.d7))
+            line.cells.since:SetText(r.since and Days(DaysHeld(r)) or "|cff777777-|r")
+            -- gain card: the biggest, highlighted value
+            local card = line.card
+            card.value:SetText(Gain(r.gain and math.floor(r.gain + 0.5)))
+            if r.gain and r.gain > 0 then
+                card.tint:SetColorTexture(0.3, 1, 0.3, 0.13); W.SetBorder(card, 0.4, 1, 0.4, 0.45)
+            elseif r.gain and r.gain < 0 then
+                card.tint:SetColorTexture(1, 0.25, 0.25, 0.13); W.SetBorder(card, 1, 0.4, 0.4, 0.45)
+            else
+                card.tint:SetColorTexture(0, 0, 0, 0); W.SetBorder(card, 1, 1, 1, 0.08)
+            end
+            PaintSpark(line.spark, id)
+            line.spark:Show()
+            line.mark:SetShown(r.rebuy and true or false)
+            line:Show()
+        else
+            line.id = nil
+            line:Hide()
+        end
+    end
+    -- status
+    local m = BuildModel()
+    local _, full = Inventory()
+    local shown = #display
+    local extra = ""
+    if not full then extra = "   |cffff9933only this character - EllesmereUI Bags not found|r" end
+    if not m.any then extra = extra .. "   |cffff9933Naowh Ledger is off: no purchase prices|r" end
+    if searchText ~= "" then extra = extra .. ("   |cffffd200%d match|r"):format(shown) end
+    status:SetText(ScanBadge() .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
+    -- hint instead of an empty list
+    local hint = ""
+    if shown == 0 then
+        if o.cat == "fav" and not next(o.fav) then
+            hint = "No favorites yet.\nRight-click an item (or click its star) to make it a favorite."
+        elseif o.view == "rebuy" then
+            hint = "Nothing is below what you paid on average right now."
+        elseif o.view == "slow" then
+            hint = "No slow movers: nothing has been lying around for " .. (o.slowDays or 7) .. "+ days without gaining."
+        elseif not ns.ScanAge() then
+            hint = "No AH scan yet - scan the auction house with Naowh."
+        elseif searchText ~= "" then
+            hint = "Nothing matches your search."
+        else
+            hint = "Nothing in this category."
+        end
+    end
+    emptyText:SetText(hint)
+    PaintCards()
+    PaintHeads()
+end
+
+function P.Refresh()
+    if not page or not page:IsShown() then return end
+    Compute()
+    Paint()
+end
+
+-------------------------------------------------------------------------------
+-- Building blocks
+-------------------------------------------------------------------------------
+local function Card(parent, title)
+    local card = CreateFrame("Frame", nil, parent)
+    card:SetHeight(CARD_H)
+    W.Skin(card, 0.35, 0.1, 0, 0, 0)
+    card.tint = card:CreateTexture(nil, "BACKGROUND", nil, 1)
+    card.tint:SetAllPoints()
+    card.tint:Hide()
+    card.label = W.Text(card, 10, W.SECTION_A)
+    card.label:SetPoint("TOPLEFT", 10, -8)
+    card.label:SetText(title)
+    card.sub = W.Text(card, 10, 0.6)
+    card.sub:SetPoint("TOPRIGHT", -10, -8)
+    card.sub:SetJustifyH("RIGHT")
+    card.empty = W.Text(card, 11, 0.5)
+    card.empty:SetPoint("CENTER", 0, -8)
+    function card:Tint(kind)
+        if kind == "cost" then
+            self.tint:SetColorTexture(1, 0.25, 0.25, 0.10); self.tint:Show()
+            W.SetBorder(self, 1, 0.4, 0.4, 0.45)
+        elseif kind == "gain" then
+            self.tint:SetColorTexture(0.3, 1, 0.3, 0.10); self.tint:Show()
+            W.SetBorder(self, 0.4, 1, 0.4, 0.45)
+        else
+            self.tint:Hide(); W.SetBorder(self, 1, 1, 1, 0.1)
+        end
+    end
+    return card
+end
+
+local function JumpTo(id)
+    local n = C_Item.GetItemNameByID(id)
+    if not n or not search then return end
+    db().view = "all"
+    db().cat = "all"
+    search:SetText(n)       -- OnTextChanged repaints
+    if viewSeg then viewSeg:Update() end
+end
+
+local function ItemLines(card, n, y0)
+    card.lines = {}
+    for i = 1, n do
+        local line = CreateFrame("Button", nil, card)
+        line:SetHeight(20)
+        line:SetPoint("TOPLEFT", 8, y0 - (i - 1) * 22)
+        line:SetPoint("RIGHT", card, "RIGHT", -8, 0)
+        local hl = line:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        line.icon = line:CreateTexture(nil, "ARTWORK")
+        line.icon:SetSize(16, 16)
+        line.icon:SetPoint("LEFT", 2, 0)
+        line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        line.val = W.Text(line, 11, 1)
+        line.val:SetPoint("RIGHT", -2, 0)
+        line.val:SetJustifyH("RIGHT")
+        line.name = W.Text(line, 11, 0.9)
+        line.name:SetPoint("LEFT", line.icon, "RIGHT", 6, 0)
+        line.name:SetPoint("RIGHT", line.val, "LEFT", -6, 0)
+        line:SetScript("OnEnter", function(self)
+            if not self.id then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetItemByID(self.id)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Click: show it in the list", 0.6, 0.8, 1)
+            GameTooltip:Show()
+        end)
+        line:SetScript("OnLeave", GameTooltip_Hide)
+        line:SetScript("OnClick", function(self) if self.id then JumpTo(self.id) end end)
+        card.lines[i] = line
+    end
+end
+
+local function ToggleFav(id)
+    local o = db()
+    if o.fav[id] then
+        o.fav[id] = nil
+        o.lastPrice[id] = nil
+    else
+        o.fav[id] = true
+        o.lastPrice[id] = Market(id)
+    end
+    Paint()
+end
+
+local function RowTooltip(line)
+    local r = line.r
+    if not r then return end
+    GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(r.id)
+    GameTooltip:AddLine(" ")
+    local stock = Inventory()
+    if r.per then
+        local per = {}
+        for guid, pc in pairs(r.per) do per[#per + 1] = { guid = guid, n = pc.bags + pc.bank, bags = pc.bags, bank = pc.bank } end
+        table.sort(per, function(a, b) return a.n > b.n end)
+        for i = 1, math.min(6, #per) do
+            local e, c = per[i], stock.chars[per[i].guid] or {}
+            GameTooltip:AddDoubleLine(ns.ClassColored(c.name or "?", c.class),
+                ("%d  |cff888888(bags %d, bank %d)|r"):format(e.n, e.bags, e.bank), 1, 1, 1, 1, 1, 1)
+        end
+        if #per > 6 then GameTooltip:AddLine(("+%d more characters"):format(#per - 6), 0.6, 0.6, 0.6) end
+    end
+    local mi = r.m
+    if mi and mi.buyQty > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("Bought (Ledger)", ("%d in %d purchases"):format(mi.buyQty, mi.buys), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Average paid, all purchases", ns.Money(r.lifeAvg), 0.8, 0.8, 0.8, 1, 1, 1)
+        if mi.lastBuy then
+            GameTooltip:AddDoubleLine("Last bought", date("%d.%m. %H:%M", mi.lastBuy) .. "  " .. ns.Money(mi.lastBuyUnit),
+                0.8, 0.8, 0.8, 1, 1, 1)
+        end
+        if r.costed then
+            GameTooltip:AddDoubleLine("Cost basis", ("%d x %s = %s"):format(r.costed, ns.Money(r.avg), ns.Money(r.basis)),
+                0.8, 0.8, 0.8, 1, 1, 1)
+            if r.costed < r.held then
+                GameTooltip:AddLine(("%d of your %d have no purchase price (looted, crafted or bought before the Ledger)."):format(
+                    r.held - r.costed, r.held), 0.6, 0.6, 0.6, true)
+            end
+        end
+    elseif not r.gone then
+        GameTooltip:AddLine("No purchase in Naowh's Ledger: looted, crafted or bought before it recorded.", 0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine("AH price now", r.price and ns.Money(r.price) or "-", 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("After 5% cut", r.net and ns.Money(r.net) or "-", 0.8, 0.8, 0.8, 1, 1, 1)
+    if r.listed then GameTooltip:AddDoubleLine("Listed", r.listed, 0.8, 0.8, 0.8, 1, 1, 1) end
+    if r.gain then
+        GameTooltip:AddDoubleLine("Gain", Gain(r.gain) .. "  " .. Pct(r.pct), 1, 1, 1, 1, 1, 1)
+    end
+    if r.rebuy then
+        GameTooltip:AddLine(("REBUY: the AH price is below what you paid on average (%s)."):format(ns.Money(r.lifeAvg)),
+            0.25, 0.75, 1, true)
+    end
+    if r.slow then
+        GameTooltip:AddLine(("SLOW: in stock for %s and not gaining."):format(Days(DaysHeld(r))), 1, 0.6, 0.2, true)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Right-click or star: favorite   Shift-click: link", 0.6, 0.8, 1)
+    GameTooltip:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Sidebar
+-------------------------------------------------------------------------------
+local function BuildSidebar(side)
+    local y = -4
+    local function Place(w, h)
+        w:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+        w:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+        y = y - h
+        widgets[#widgets + 1] = w
+    end
+    local function Head(text)
+        y = y - 6
+        local s = W.Section(side, text)
+        s:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+        y = y - 16
+    end
+
+    Head("Categories")
+    local catRows = {}
+    for _, c in ipairs(CATS) do
+        local b = CreateFrame("Button", nil, side)
+        b:SetHeight(17)
+        b:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+        b:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+        b.fill = b:CreateTexture(nil, "BACKGROUND")
+        b.fill:SetAllPoints()
+        b.text = W.Text(b, 11, 0.9)
+        b.text:SetPoint("LEFT", 6, 0)
+        b.text:SetText(c.name)
+        b.count = W.Text(b, 10, 0.5)
+        b.count:SetPoint("RIGHT", -4, 0)
+        b.count:SetJustifyH("RIGHT")
+        b:SetScript("OnClick", function()
+            db().cat = c.key
+            offset = 0
+            Paint()
+        end)
+        b:SetScript("OnEnter", function(self) self.hover = true; P.PaintCats() end)
+        b:SetScript("OnLeave", function(self) self.hover = nil; P.PaintCats() end)
+        b.key = c.key
+        catRows[#catRows + 1] = b
+        y = y - 17
+    end
+    function P.PaintCats()
+        local r, g, bl = W.Accent()
+        for _, b in ipairs(catRows) do
+            local on = db().cat == b.key
+            b.fill:SetColorTexture(r, g, bl, on and 0.45 or (b.hover and 0.08 or 0))
+            local n = catCounts[b.key] or 0
+            b.count:SetText(n > 0 and n or "")
+            b.text:SetTextColor(1, 1, 1, (on or n > 0) and 1 or 0.4)
+        end
+    end
+
+    Head("Show")
+    Place(W.Check(side, "Items without purchase price", function() return db().showNoBasis end,
+        function(v) db().showNoBasis = v; P.Refresh() end,
+        "Also list what you own but never bought (looted, crafted, or bought before Naowh's Ledger recorded). They show their value, but no gain."),
+        W.CHECK_ROW)
+    Place(W.Check(side, "Items without AH price", function() return db().showNoPrice end,
+        function(v) db().showNoPrice = v; P.Refresh() end,
+        "Also list items Naowh's scan has no price for."), W.CHECK_ROW)
+    Place(W.Check(side, "Grey items", function() return db().showJunk end,
+        function(v) db().showJunk = v; P.Refresh() end, "Poor-quality items (junk)."), W.CHECK_ROW)
+    Place(W.Check(side, "Favorites first", function() return db().favFirst end,
+        function(v) db().favFirst = v; Paint() end, "Favorites stay on top of the list, whatever you sort by."), W.CHECK_ROW)
+
+    Head("Signals")
+    Place(W.Slider(side, "Slow mover after", 3, 30, 1, function() return db().slowDays end,
+        function(v) db().slowDays = v; P.Refresh() end, function(v) return v .. " days" end,
+        "An item is a slow mover when it has been in your stock this long and isn't gaining (your gain, or Naowh's 7-day trend for items you didn't buy)."),
+        36)
+    Place(W.Slider(side, "Rebuy: AH below avg paid by", 0, 30, 1, function() return db().rebuyPct end,
+        function(v) db().rebuyPct = v; P.Refresh() end, function(v) return v .. "%" end,
+        "Marks items (blue REBUY) whose AH price is at least this much below what you paid on average. 0% = any price below your average."),
+        36)
+    Place(W.Slider(side, "Top lists: min. paid", 0, 500, 10, function() return (db().topMin or 0) / 100 end,
+        function(v) db().topMin = v * 100; Paint() end, function(v) return ns.Money(v * 100) end,
+        "Gainers and losers only count items you paid at least this much for in total, so a few copper don't top the list.",
+        nil, { toText = function(v) return W.EditMoney.toText(v * 100) end,
+            parse = function(t) local c = W.EditMoney.parse(t); return c and c / 100 end, hint = W.EditMoney.hint }),
+        36)
+
+    Head("Favorite alarm")
+    Place(W.Check(side, "Alarm after each AH scan", function() return db().alarm end,
+        function(v) db().alarm = v; W.UpdateAll(widgets) end,
+        "After a new Naowh scan: a chat message when a favorite's price moved by the set percent since the scan before."),
+        W.CHECK_ROW)
+    Place(W.Slider(side, "Price moved by", 5, 50, 1, function() return db().alarmPct end,
+        function(v) db().alarmPct = v end, function(v) return v .. "%" end,
+        "Up or down, against the price at the scan before.")
+        :SetActiveWhen(function() return db().alarm end, "Turn on the alarm first."), 36)
+    Place(W.Check(side, "Play a sound", function() return db().sound end,
+        function(v) db().sound = v end, "Raid warning sound with the alarm.")
+        :SetActiveWhen(function() return db().alarm end, "Turn on the alarm first."), W.CHECK_ROW)
+
+    Head("Characters")
+    local chars = CreateFrame("Frame", nil, side)
+    chars:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+    chars:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+    chars:SetHeight(20)
+    chars.checks = {}
+    function P.RefreshChars()
+        local stock = Inventory()
+        local lst = {}
+        for guid, c in pairs(stock.chars) do if c.name then lst[#lst + 1] = { guid = guid, c = c } end end
+        table.sort(lst, function(a, b) return a.c.name < b.c.name end)
+        for _, chk in pairs(chars.checks) do chk:Hide() end
+        local cy = 0
+        for _, e in ipairs(lst) do
+            local chk = chars.checks[e.guid]
+            if not chk then
+                local guid = e.guid
+                chk = W.Check(chars, ns.ClassColored(e.c.full or e.c.name, e.c.class),
+                    function() return not db().exclude[guid] end,
+                    function(v) db().exclude[guid] = (not v) or nil; invT = nil; P.Refresh() end,
+                    "Count this character's bags and bank in your stock.")
+                chars.checks[guid] = chk
+            end
+            chk:ClearAllPoints()
+            chk:SetPoint("TOPLEFT", chars, "TOPLEFT", 0, -cy)
+            chk:SetPoint("RIGHT", chars, "RIGHT", 0, 0)
+            chk:Update()
+            chk:Show()
+            cy = cy + W.CHECK_ROW
+        end
+        chars:SetHeight(math.max(20, cy))
+    end
+end
+
+-------------------------------------------------------------------------------
+-- List area: cards, toolbar, table
+-------------------------------------------------------------------------------
+local function BuildList()
+    status = W.Text(list, 11, 1)
+    status:SetPoint("TOPLEFT", 4, -6)
+    status:SetPoint("RIGHT", list, "RIGHT", -100, 0)
+    local refresh = W.Button(list, "Refresh", 76, 20, function()
+        invT, modelSig = nil, nil
+        wipe(catCache)
+        P.Snapshot(true)
+        P.Refresh()
+    end, "Read stock, Ledger and prices again.")
+    refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -2)
+
+    -- cards
+    cards = {}
+    local cardRow = CreateFrame("Frame", nil, list)
+    cardRow:SetPoint("TOPLEFT", 0, -30)
+    cardRow:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+    cardRow:SetHeight(CARD_H)
+
+    local v = Card(cardRow, "PORTFOLIO VALUE")
+    v.big = W.Text(v, 20, 1)
+    v.big:SetPoint("TOPLEFT", 10, -24)
+    v.l1 = W.Text(v, 10, 0.75); v.l1:SetPoint("TOPLEFT", v.big, "BOTTOMLEFT", 0, -6)
+    v.l2 = W.Text(v, 11, 1);    v.l2:SetPoint("TOPLEFT", v.l1, "BOTTOMLEFT", 0, -4)
+    v.l3 = W.Text(v, 10, 0.85); v.l3:SetPoint("TOPLEFT", v.l2, "BOTTOMLEFT", 0, -5)
+    v.sub:SetText("after the AH cut")
+    v.bars = {}
+    local chart = CreateFrame("Frame", nil, v)
+    chart:SetPoint("BOTTOMLEFT", 10, 8)
+    chart:SetPoint("BOTTOMRIGHT", -10, 8)
+    chart:SetHeight(28)
+    chart:EnableMouse(true)
+    for i = 1, 40 do
+        local bar = chart:CreateTexture(nil, "ARTWORK")
+        bar:SetWidth(4)
+        bar:SetPoint("BOTTOMLEFT", (i - 1) * 6, 0)
+        v.bars[i] = bar
+    end
+    chart:SetScript("OnSizeChanged", function(self)
+        local w = (self:GetWidth() or 240) / #v.bars
+        for i, bar in ipairs(v.bars) do
+            bar:SetWidth(math.max(1, w - 1))
+            bar:ClearAllPoints()
+            bar:SetPoint("BOTTOMLEFT", (i - 1) * w, 0)
+        end
+    end)
+    chart:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Portfolio value per AH scan", 1, 1, 1)
+        local s = db().snaps
+        for i = #s, math.max(1, #s - 7), -1 do
+            GameTooltip:AddDoubleLine(date("%d.%m. %H:%M", s[i].t), ns.Money(s[i].v), 0.8, 0.8, 0.8, 1, 1, 1)
+        end
+        if #s == 0 then GameTooltip:AddLine("Saved with every new Naowh scan.", 0.7, 0.7, 0.7) end
+        GameTooltip:Show()
+    end)
+    chart:SetScript("OnLeave", GameTooltip_Hide)
+    cards.value = v
+
+    local function Toggle(card)
+        local b = CreateFrame("Button", nil, card)
+        b:SetAllPoints(card.sub)
+        b:SetScript("OnClick", function()
+            db().topBy = db().topBy == "gold" and "pct" or "gold"
+            Paint()
+        end)
+        b:SetScript("OnEnter", function(self)
+            card.sub:SetTextColor(W.Accent())
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Click: rank by percent or by gold", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() card.sub:SetTextColor(1, 1, 1, 0.6); GameTooltip:Hide() end)
+    end
+    local win = Card(cardRow, "TOP GAINERS")
+    ItemLines(win, TOP_N, -26)
+    Toggle(win)
+    cards.win = win
+    local lose = Card(cardRow, "TOP LOSERS")
+    ItemLines(lose, TOP_N, -26)
+    Toggle(lose)
+    cards.lose = lose
+
+    local real = Card(cardRow, "REALISED PROFIT")
+    real.big = W.Text(real, 20, 1)
+    real.big:SetPoint("TOPLEFT", 10, -48)
+    real.l1 = W.Text(real, 10, 0.75); real.l1:SetPoint("TOPLEFT", real.big, "BOTTOMLEFT", 0, -6)
+    real.l2 = W.Text(real, 10, 0.75); real.l2:SetPoint("TOPLEFT", real.l1, "BOTTOMLEFT", 0, -4)
+    real.l3 = W.Text(real, 10, 0.9);  real.l3:SetPoint("TOPLEFT", real.l2, "BOTTOMLEFT", 0, -4)
+    real.l3:SetPoint("RIGHT", real, "RIGHT", -10, 0)
+    real.seg = W.Segment(real, {
+        { text = "7 days", get = function() return db().realRange == "7d" end, set = function() db().realRange = "7d"; Paint() end },
+        { text = "30 days", get = function() return db().realRange == "30d" end, set = function() db().realRange = "30d"; Paint() end },
+        { text = "All", get = function() return db().realRange == "all" end, set = function() db().realRange = "all"; Paint() end,
+          tip = "Everything Naowh's Ledger recorded." },
+    }, 18)
+    real.seg:SetPoint("TOPLEFT", 10, -22)
+    real.seg:SetPoint("RIGHT", real, "RIGHT", -10, 0)
+    real:EnableMouse(true)
+    real:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Realised profit", 1, 1, 1)
+        GameTooltip:AddLine("What your AH and vendor sales brought in (after the cut) minus what those items cost you on average. "
+            .. "Only sales of items you bought count here; looted or crafted items are in 'All sales'.", 0.85, 0.85, 0.85, true)
+        GameTooltip:Show()
+    end)
+    real:SetScript("OnLeave", GameTooltip_Hide)
+    cards.real = real
+
+    local slow = Card(cardRow, "SLOW MOVERS")
+    ItemLines(slow, 4, -26)
+    cards.slow = slow
+    local slowAll = W.Button(slow, "Show all", 70, 18, function()
+        db().view = "slow"; offset = 0; viewSeg:Update(); Paint()
+    end, "List every slow mover.")
+    slowAll:SetPoint("BOTTOMRIGHT", -8, 8)
+
+    local order = { v, win, lose, real, slow }
+    cardRow:SetScript("OnSizeChanged", function(self)
+        local w = self:GetWidth() or 1000
+        local gap = 6
+        local cw = (w - gap * (#order - 1)) / #order
+        for i, c in ipairs(order) do
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", self, "TOPLEFT", (i - 1) * (cw + gap), 0)
+            c:SetWidth(cw)
+        end
+    end)
+
+    -- toolbar: view + search
+    local toolY = -30 - CARD_H - 8
+    viewSeg = W.Segment(list, {
+        { text = "All", get = function() return db().view == "all" end, set = function() db().view = "all"; offset = 0; Paint() end },
+        { text = "Gainers", get = function() return db().view == "gainers" end, set = function() db().view = "gainers"; offset = 0; Paint() end },
+        { text = "Losers", get = function() return db().view == "losers" end, set = function() db().view = "losers"; offset = 0; Paint() end },
+        { text = "Rebuy", get = function() return db().view == "rebuy" end, set = function() db().view = "rebuy"; offset = 0; Paint() end,
+          tip = "Items you bought before whose AH price is now below what you paid on average - also ones you don't own any more." },
+        { text = "Slow movers", get = function() return db().view == "slow" end, set = function() db().view = "slow"; offset = 0; Paint() end },
+    }, 22)
+    viewSeg:SetPoint("TOPLEFT", 0, toolY)
+    viewSeg:SetWidth(480)
+
+    search = CreateFrame("EditBox", nil, list)
+    search:SetSize(220, 22)
+    search:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, toolY)
+    search:SetAutoFocus(false)
+    search:SetFont(W.FontPath(), 11, "")
+    search:SetTextColor(1, 1, 1, 1)
+    search:SetTextInsets(8, 22, 0, 0)
+    W.Skin(search, 0.6, 0.15, 0.03, 0.025, 0.02)
+    local hintText = W.Text(search, 11, 0.4)
+    hintText:SetPoint("LEFT", 8, 0)
+    hintText:SetText("Search items...")
+    local clear = CreateFrame("Button", nil, search)
+    clear:SetSize(18, 18)
+    clear:SetPoint("RIGHT", -2, 0)
+    clear.t = W.Text(clear, 12, 0.6)
+    clear.t:SetPoint("CENTER")
+    clear.t:SetText("x")
+    clear:SetScript("OnClick", function() search:SetText(""); search:ClearFocus() end)
+    search:SetScript("OnTextChanged", function(self)
+        local t = self:GetText() or ""
+        hintText:SetShown(t == "" and not self:HasFocus())
+        clear:SetShown(t ~= "")
+        searchText = t:lower()
+        offset = 0
+        Paint()
+    end)
+    search:SetScript("OnEditFocusGained", function() hintText:Hide() end)
+    search:SetScript("OnEditFocusLost", function(self) hintText:SetShown((self:GetText() or "") == "") end)
+    search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    clear:Hide()
+
+    -- header
+    local headY = toolY - 28
+    local headBar = CreateFrame("Frame", nil, list)
+    headBar:SetPoint("TOPLEFT", 0, headY)
+    headBar:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+    headBar:SetHeight(20)
+    W.Skin(headBar, 0.25, 0, 0, 0, 0)
+    local x = 6
+    for _, col in ipairs(COLS) do col.x = x; x = x + col.w + 6 end
+    heads = {}
+    for _, col in ipairs(COLS) do
+        local h = CreateFrame("Button", nil, headBar)
+        h:SetHeight(20)
+        h:SetPoint("LEFT", headBar, "LEFT", col.x + (col.key == "item" and 24 or 0), 0)
+        h:SetWidth(col.w - (col.key == "item" and 24 or 0))
+        h.text = W.Text(h, 10, W.DIM_A)
+        h.text:SetAllPoints()
+        h.text:SetJustifyH(col.align)
+        h.col = col
+        h:SetScript("OnClick", function()
+            if not col.sort then return end
+            local o = db()
+            if o.sortKey == col.sort then o.sortDesc = not o.sortDesc
+            else o.sortKey, o.sortDesc = col.sort, col.sort ~= "item" end
+            Paint()
+        end)
+        h:SetScript("OnEnter", function(self)
+            local tip = COL_TIPS[col.key]
+            if not tip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(col.head, 1, 1, 1)
+            GameTooltip:AddLine(tip, 0.85, 0.85, 0.85, true)
+            if col.sort then GameTooltip:AddLine("Click to sort.", 0.6, 0.8, 1) end
+            GameTooltip:Show()
+        end)
+        h:SetScript("OnLeave", GameTooltip_Hide)
+        heads[#heads + 1] = h
+    end
+
+    -- rows
+    local bodyY = headY - 22
+    local body = CreateFrame("Frame", nil, list)
+    body:SetPoint("TOPLEFT", 0, bodyY)
+    body:SetPoint("BOTTOMRIGHT", 0, 0)
+    body:EnableMouseWheel(true)
+    body:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; Paint() end)
+    local count = math.floor((list.fixedHeight + bodyY) / ROW_H)
+    rows = {}
+    for i = 1, count do
+        local line = CreateFrame("Button", nil, body)
+        line:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+        line:SetPoint("RIGHT", body, "RIGHT", 0, 0)
+        line:SetHeight(ROW_H)
+        line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local stripe = line:CreateTexture(nil, "BACKGROUND")
+        stripe:SetAllPoints()
+        stripe:SetColorTexture(0, 0, 0, (i % 2 == 0) and 0.2 or 0.1)
+        local hl = line:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        local r, g, b = W.Accent()
+        hl:SetColorTexture(r, g, b, 0.12)
+        line.mark = line:CreateTexture(nil, "ARTWORK")
+        line.mark:SetPoint("TOPLEFT")
+        line.mark:SetPoint("BOTTOMLEFT")
+        line.mark:SetWidth(3)
+        line.mark:SetColorTexture(0.25, 0.75, 1, 1)
+        -- star
+        local star = CreateFrame("Button", nil, line)
+        star:SetSize(COLS[1].w, ROW_H)
+        star:SetPoint("LEFT", line, "LEFT", COLS[1].x, 0)
+        line.star = W.Text(star, 16, 1)
+        line.star:SetPoint("CENTER", 0, -3)
+        star:SetScript("OnClick", function() if line.id then ToggleFav(line.id) end end)
+        star:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine("Favorite", 1, 1, 1)
+            GameTooltip:AddLine("Favorites have their own category, can stay on top and get the price alarm.", 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        star:SetScript("OnLeave", GameTooltip_Hide)
+        line.icon = line:CreateTexture(nil, "ARTWORK")
+        line.icon:SetSize(18, 18)
+        line.icon:SetPoint("LEFT", line, "LEFT", COLS[2].x, 0)
+        line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        line.cells = {}
+        for _, col in ipairs(COLS) do
+            if col.key ~= "fav" and col.key ~= "gain" and col.key ~= "trend" then
+                local fs = W.Text(line, 11, 1)
+                local x0 = col.x + (col.key == "item" and 24 or 0)
+                fs:SetPoint("LEFT", line, "LEFT", x0, 0)
+                fs:SetWidth(col.w - (col.key == "item" and 24 or 0))
+                fs:SetJustifyH(col.align)
+                line.cells[col.key] = fs
+            end
+        end
+        -- gain card
+        local gc
+        for _, col in ipairs(COLS) do if col.key == "gain" then gc = col end end
+        local card = CreateFrame("Frame", nil, line)
+        card:SetSize(gc.w, ROW_H - 4)
+        card:SetPoint("LEFT", line, "LEFT", gc.x, 0)
+        W.Skin(card, 0, 0.1)
+        card.tint = card:CreateTexture(nil, "BACKGROUND")
+        card.tint:SetAllPoints()
+        card.value = W.Text(card, 13, 1)
+        card.value:SetPoint("LEFT", 6, 0)
+        line.card = card
+        -- sparkline
+        local tc
+        for _, col in ipairs(COLS) do if col.key == "trend" then tc = col end end
+        local sp = CreateFrame("Frame", nil, line)
+        sp:SetSize(tc.w, 18)
+        sp:SetPoint("LEFT", line, "LEFT", tc.x, 0)
+        sp.bars = {}
+        local bw = math.floor(tc.w / SPARK_DAYS) - 1
+        for k = 1, SPARK_DAYS do
+            local bar = sp:CreateTexture(nil, "ARTWORK")
+            bar:SetWidth(bw)
+            bar:SetPoint("BOTTOMLEFT", (k - 1) * (bw + 1), 0)
+            sp.bars[k] = bar
+        end
+        line.spark = sp
+
+        line:SetScript("OnEnter", RowTooltip)
+        line:SetScript("OnLeave", GameTooltip_Hide)
+        line:SetScript("OnClick", function(self, button)
+            if not self.id then return end
+            if button == "RightButton" then return ToggleFav(self.id) end
+            if IsShiftKeyDown() then
+                local _, link = C_Item.GetItemInfo(self.id)
+                if link then ChatEdit_InsertLink(link) end
+            end
+        end)
+        rows[i] = line
+    end
+    emptyText = W.Text(body, 13, W.DIM_A)
+    emptyText:SetPoint("CENTER")
+    emptyText:SetJustifyH("CENTER")
+    emptyText:SetWordWrap(true)
+end
+
+function ns.BuildBrokerPage(parent, height)
+    page = CreateFrame("Frame", nil, parent)
+    page:SetAllPoints()
+    local side = CreateFrame("Frame", nil, page)
+    side:SetPoint("TOPLEFT", 8, -8)
+    side:SetPoint("BOTTOMLEFT", 8, 8)
+    side:SetWidth(SIDEBAR_W)
+    W.Skin(side, 0.25, 0.06, 0, 0, 0)
+    BuildSidebar(side)
+    list = CreateFrame("Frame", nil, page)
+    list:SetPoint("TOPLEFT", side, "TOPRIGHT", 8, 0)
+    list:SetPoint("BOTTOMRIGHT", -8, 8)
+    list.fixedHeight = height - 16
+    BuildList()
+    ns.SideStrip(page, side, list)
+    page:SetScript("OnShow", function()
+        invT = nil
+        if P.RefreshChars then P.RefreshChars() end
+        W.UpdateAll(widgets)
+        P.Snapshot()
+        P.Refresh()
+    end)
+    return page
+end
+
+-------------------------------------------------------------------------------
+-- Events: cheap - only the scan time is compared once a minute; stock and
+-- names are re-read only while the tab is open.
+-------------------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
+pcall(ev.RegisterEvent, ev, "AUCTION_HOUSE_CLOSED")
+pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")
+local queued = false
+local function Later(delay)
+    if queued then return end
+    queued = true
+    C_Timer.After(delay, function()
+        queued = false
+        invT = nil
+        P.Refresh()
+    end)
+end
+ev:SetScript("OnEvent", function(_, event)
+    if not ns.db or not ns.db.portfolio then return end
+    if event == "PLAYER_LOGIN" then
+        C_Timer.After(8, function()
+            -- value at the start of this session (for "Session:")
+            Compute()
+            local v = Totals()
+            db().session = { t = time(), v = v }
+            P.Snapshot()
+        end)
+        C_Timer.NewTicker(60, function() P.Snapshot() end)
+    elseif event == "AUCTION_HOUSE_CLOSED" then
+        C_Timer.After(1, P.Snapshot)
+    elseif page and page:IsShown() then
+        Later(event == "GET_ITEM_INFO_RECEIVED" and 0.5 or 1)
+    end
+end)

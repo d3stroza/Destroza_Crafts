@@ -118,6 +118,17 @@ function W.UpdateAll(list)
     for _, w in ipairs(list) do if w.Update then w:Update() end end
 end
 
+-- W.Debounce(delay, fn) -> call(): fn runs once, `delay` seconds after the
+-- last call (for the mouse wheel on sliders).
+function W.Debounce(delay, fn)
+    local token = 0
+    return function()
+        token = token + 1
+        local mine = token
+        C_Timer.After(delay, function() if mine == token then fn() end end)
+    end
+end
+
 -- Popups that open at the mouse and close on a click anywhere else.
 function W.AtCursor(frame)
     local x, y = GetCursorPosition()
@@ -423,12 +434,27 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
         fillTex:SetWidth(math.max(1, w * pct))
         value:SetText(fmt and fmt(v) or tostring(v))
     end
-    local busy = false
+    -- The value is only applied (and recalculated) once you let go of the
+    -- slider; the mouse wheel applies after a short pause. While dragging
+    -- only the number and the bar move.
+    local busy, down, pending = false, false, nil
+    local function Commit()
+        if pending == nil then return end
+        local v = pending
+        pending = nil
+        set(v)
+    end
+    local wheelCommit = W.Debounce(0.35, function() if not down then Commit() end end)
     s:SetScript("OnValueChanged", function(_, v)
         v = math.floor(v / step + 0.5) * step
         Paint(v)
-        if not busy then set(v) end
+        if busy then return end
+        pending = v
+        if not down then wheelCommit() end
     end)
+    s:SetScript("OnMouseDown", function() down = true end)
+    s:SetScript("OnMouseUp", function() down = false; Commit() end)
+    s:SetScript("OnHide", function() down = false; Commit() end)
     s:SetScript("OnMouseWheel", function(self, d)
         self:SetValue(math.max(minV, math.min(maxV, self:GetValue() + d * step)))
     end)
@@ -467,6 +493,7 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
         local v = parse(self:GetText() or "")
         if v then
             v = math.max(minV, math.min(maxV, math.floor(v + 0.5)))
+            pending = nil
             set(v)
             busy = true
             s:SetValue(v)
@@ -583,6 +610,7 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     end
 
     local from, to = get()
+    local Commit
     local function X(v)
         local w = track:GetWidth()
         return (maxV > minV) and w * (v - minV) / (maxV - minV) or 0
@@ -611,6 +639,15 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     end
 
     local function Clamp(v) return math.max(minV, math.min(maxV, math.floor(v + 0.5))) end
+    -- Dragging and the mouse wheel only move the handles; the route is
+    -- recalculated once you let go (wheel: after a short pause).
+    local dirty, live = false, false
+    Commit = function()
+        if not dirty then return end
+        dirty = false
+        set(from, to)
+    end
+    local wheelCommit = W.Debounce(0.35, function() Commit() end)
     local function Apply(which, v)
         v = Clamp(v)
         local f, t = from, to
@@ -624,7 +661,8 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
         if f == from and t == to then return end
         from, to = f, t
         Paint()
-        set(from, to)
+        dirty = true
+        if not live then Commit() end
     end
 
     local function CursorValue()
@@ -639,20 +677,26 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
         -- the nearer handle; on a tie the one that can move that way
         local d1, d2 = math.abs(v - from), math.abs(v - to)
         dragging = (d1 < d2 or (d1 == d2 and v < from)) and 1 or 2
+        live = true
         Apply(dragging, v)
         self:SetScript("OnUpdate", function() if dragging then Apply(dragging, CursorValue()) end end)
     end)
     track:SetScript("OnMouseUp", function(self)
-        dragging = nil
+        dragging, live = nil, false
         self:SetScript("OnUpdate", nil)
+        Commit()
     end)
     track:SetScript("OnHide", function(self)
-        dragging = nil
+        dragging, live = nil, false
         self:SetScript("OnUpdate", nil)
+        Commit()
     end)
     track:SetScript("OnMouseWheel", function(_, d)
         if holder.inactive then return end
+        live = true
         if IsShiftKeyDown() then Apply(1, from + d) else Apply(2, to + d) end
+        live = false
+        if dirty then wheelCommit() end
     end)
     track:SetScript("OnSizeChanged", Paint)
     track:SetScript("OnEnter", function(self)
@@ -704,6 +748,7 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     end
     function holder:Update()
         ApplyActive(self)
+        if dirty then return Paint() end   -- a change not applied yet: keep it
         from, to = get()
         Paint()
     end

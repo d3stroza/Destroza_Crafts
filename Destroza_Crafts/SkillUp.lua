@@ -1071,12 +1071,14 @@ local widgets = {}
 local offset = 0
 local display = {}
 
+local PaintSell, SellTooltip
 local COLS = {
     { key = "count",  head = "#",       w = 44,  align = "RIGHT" },
-    { key = "recipe", head = "Recipe",  w = 330, align = "LEFT" },
+    { key = "recipe", head = "Recipe",  w = 290, align = "LEFT" },
     { key = "source", head = "Learn",   w = 110, align = "LEFT" },
     { key = "spent",  head = "Cost",    w = 96,  align = "RIGHT" },
     { key = "ret",    head = "Back",    w = 96,  align = "RIGHT" },
+    { key = "sell",   head = "Sell",    w = 36,  align = "CENTER" },
     { key = "range",  head = "Skill",   w = 90,  align = "CENTER" },
     { key = "band",   head = "Chance",  w = 110, align = "LEFT" },
     { key = "net",    head = "Net",     w = 130, align = "LEFT" },
@@ -1286,6 +1288,73 @@ local function PaintWarnings()
     warnBar.none:SetShown(#list == 0)
 end
 
+-------------------------------------------------------------------------------
+-- Sell column: which way the step's results go (the one the Back value uses)
+-------------------------------------------------------------------------------
+local SELL_MEDIA = "Interface\\AddOns\\Destroza_Crafts\\media\\"
+local SELL_WAYS = {
+    vendor = { icon = SELL_MEDIA .. "Vendor", name = "Vendor", text = "Sell the results to a vendor." },
+    disenchant = { icon = SELL_MEDIA .. "Disenchant", name = "Disenchant",
+        text = "Disenchant the results and sell the dust/essences on the AH (needs an enchanter)." },
+    AH = { icon = SELL_MEDIA .. "Auction", name = "Auction House", text = "Sell the results on the AH (after the 5% cut)." },
+}
+-- Ways for a step, best first: { { key, n, each }, ... }
+local function SellWays(s)
+    local u = s and s.c and s.c.unit
+    if not u or (s.returned or 0) <= 0 then return nil end
+    local out = {}
+    local produced = s.produced or (s.count or 0) * (u.yield or 1)
+    if u.ah and (s.onAH or 0) > 0 then
+        out[#out + 1] = { key = "AH", n = s.onAH, each = u.ah }
+        local rest = math.floor(produced - s.onAH + 0.5)
+        if rest > 0 and u.fbHow and u.fb > 0 then out[#out + 1] = { key = u.fbHow, n = rest, each = u.fb } end
+    elseif u.fbHow and u.fb > 0 then
+        out[#out + 1] = { key = u.fbHow, n = math.floor(produced + 0.5), each = u.fb }
+    end
+    return #out > 0 and out or nil
+end
+
+PaintSell = function(btn, s)
+    if not btn then return end
+    local ways = s and SellWays(s)
+    btn.ways = ways
+    for k, t in ipairs(btn.icons) do
+        local w = ways and ways[k]
+        if w then
+            t:SetTexture(SELL_WAYS[w.key] and SELL_WAYS[w.key].icon or 134400)
+            t:ClearAllPoints()
+            if #ways == 1 then t:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            else t:SetPoint("CENTER", btn, "CENTER", k == 1 and -8 or 8, 0) end
+            t:Show()
+        else
+            t:Hide()
+        end
+    end
+    btn:SetShown(ways ~= nil)
+end
+
+SellTooltip = function(self)
+    local ways = self.ways
+    if not ways then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("What to do with the results", 1, 1, 1)
+    for _, w in ipairs(ways) do
+        local info = SELL_WAYS[w.key] or { name = w.key, text = "" }
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(("|T%s:16:16|t %s"):format(info.icon or 134400, info.name),
+            ("%dx  %s each"):format(w.n, ns.Money(w.each)), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddLine(info.text, 0.85, 0.85, 0.85, true)
+    end
+    if #ways > 1 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("The AH can't take all of them (your AH share of the listings); the rest goes the other way.",
+            0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Only the ways ticked under Sell the results count; the best one is picked.", 0.6, 0.8, 1, true)
+    GameTooltip:Show()
+end
+
 local function Paint()
     if not page or not page:IsShown() then return end
     local route = SU.route
@@ -1332,6 +1401,7 @@ local function Paint()
                 line.matsBtn:Hide()
                 c.spent:SetText("")
                 c.ret:SetText("")
+                PaintSell(line.sellBtn, nil)
                 c.net:SetText("")
                 TintCard(line.netCard, nil)
                 c.band:SetText("")
@@ -1348,6 +1418,7 @@ local function Paint()
                 line.srcBtn:SetShown(tclick)
                 c.spent:SetText(ns.MoneyTone(s.cost, "cost"))
                 c.ret:SetText("")
+                PaintSell(line.sellBtn, nil)
                 c.net:SetText(ns.MoneyNet(s.cost))
                 TintCard(line.netCard, s.cost)
                 c.range:SetText(("at %d"):format(s.from))
@@ -1376,6 +1447,7 @@ local function Paint()
                 line.srcBtn:SetShown(clickable and not cc.known)
                 c.spent:SetText(ns.MoneyTone(s.spent + (s.learnHere or 0), "cost"))
                 c.ret:SetText(s.returned > 0 and ns.MoneyTone(s.returned, "gain") or "|cff777777-|r")
+                PaintSell(line.sellBtn, s)
                 line.queueBtn.step = s
                 line.queueBtn:SetShown(cc.known and true or false)
                 line.matsBtn.step = s
@@ -1956,6 +2028,24 @@ local function BuildList(list)
                 fs:SetPoint("LEFT", card, "LEFT", 8, 0)
                 fs:SetWidth(col.w - 12)
                 W.SetFont(fs, 13)
+            elseif col.key == "sell" then
+                -- what to do with the results: vendor / disenchant / AH (icons as in Destroza_QoL)
+                local sb = CreateFrame("Button", nil, line)
+                sb:SetPoint("LEFT", line, "LEFT", cx, 0)
+                sb:SetSize(col.w, ROW_H)
+                sb:SetFrameLevel(line:GetFrameLevel() + 2)
+                sb.icons = {}
+                for k = 1, 2 do
+                    local t = sb:CreateTexture(nil, "ARTWORK")
+                    t:SetSize(16, 16)
+                    sb.icons[k] = t
+                end
+                sb:SetScript("OnEnter", SellTooltip)
+                sb:SetScript("OnLeave", GameTooltip_Hide)
+                sb:Hide()
+                line.sellBtn = sb
+                fs:SetPoint("LEFT", line, "LEFT", cx, 0)
+                fs:SetWidth(col.w)
             elseif col.key == "recipe" then
                 line.icon = line:CreateTexture(nil, "ARTWORK")
                 line.icon:SetSize(18, 18)

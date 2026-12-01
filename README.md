@@ -4,7 +4,7 @@ Profession helper for **WoW Forever** in EllesmereUI style, opened via the minim
 
 - **Vendor Crafts** – which crafts make a profit at the vendor (profit per craft, within your crafting time and for full bags), with a live check of actual AH listings and a warning for suspiciously cheap single listings
 - **Skill-Up Crafts** – the cheapest way to level your profession
-- **Transmutes**, **Broker** (track investments) and **Writs**
+- **Transmutes**, **Portfolio** (value, gains and losses of everything you own, from Naowh's Ledger) and **Writs**
 - At the Auction House: a **Vendor Crafts live** button below Naowh's *Scan Prices* showing the current best deal
 
 **Requires:** NaowhForever (for recipes and AH prices). Optional: NaowhForever_QoL, NaowhForever_Professions, EllesmereUI.
