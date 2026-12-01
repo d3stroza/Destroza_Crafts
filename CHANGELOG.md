@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.5
+- Vendor Crafts: a click on a row (left or right) and on the "Best for you now" Queue button opens the menu - nothing is queued by accident any more. New in the menu: "15 min crafting (N crafts)" for your planned crafting time, with the Iron Oven safety net for cooking; "Bags full" shows what really fits; then choose the amount, ignore, link.
+- The amount menu's "Planned time" also subtracts the safety net for cooking.
+
 ## v1.20.4
 - Auction house Top 3, "15 min": cooking recipes now subtract the Iron Oven safety net (Vendor Crafts > Advanced, default 10 crafts), as "Queue Iron Oven 15 min" in the profession window does - in the numbers, the ranking and the Queue menu. The line shows it, e.g. "15 min: 290 crafts (-10 safety)".
 - Queue menu at the auction house: "Bags full" shows how many crafts really fit in your bags (it showed the AH supply, e.g. 999).
