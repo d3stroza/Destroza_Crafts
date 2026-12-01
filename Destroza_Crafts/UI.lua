@@ -1162,9 +1162,15 @@ end
 
 -- Crafts and profit in the planned crafting time ("15 min"), never more
 -- than fit in your bags. Live-checked rows already carry live numbers.
+-- Cooking: minus the Iron Oven safety net (Vendor Crafts > Advanced), so
+-- there is time to place the oven and start - as Queue Iron Oven 15 min does.
+local function Safety(row)
+    if row.prof and row.prof.id == 185 then return ns.db.ovenBuffer or 10 end
+    return 0
+end
 local function InTime(row)
     if not row.profit or row.profit <= 0 or not row.planCrafts then return 0, 0 end
-    local n = row.planCrafts
+    local n = math.max(0, row.planCrafts - Safety(row))
     if n > 0 then n = ns.CraftsThatFit(row, n) end
     return row.profit * n, n
 end
@@ -1268,10 +1274,11 @@ local function BuildAH()
             GameTooltip:Hide()
             local _, nTime = InTime(row)
             local nFull = FullCount(row)
+            if nFull > 0 then nFull = ns.CraftsThatFit(row, nFull) end   -- what really fits
             W.OpenMenu(row.name or "Queue", {
                 { text = ("%d min crafting (%d crafts)"):format(ns.db.planMinutes or 15, nTime), disabled = nTime < 1,
                   func = function() Add(row, nTime, true) end,
-                  tip = "As many crafts as your planned crafting time allows (Vendor Crafts > Crafting time), at most what fits in your bags." },
+                  tip = "As many crafts as your planned crafting time allows (Vendor Crafts > Crafting time), at most what fits in your bags. Cooking: minus the Iron Oven safety net (Vendor Crafts > Advanced)." },
                 { text = ("Bags full (%d crafts)"):format(nFull), disabled = nFull < 1,
                   func = function() Add(row, nFull, "full") end,
                   tip = "As many as fit in your bags, rounded down to full reagent stacks." },
@@ -1377,7 +1384,9 @@ function ns.PaintAHPick()
             if full then
                 sub = lv and ("|cff66ccff%d of %d crafts pay off|r"):format(lv.n, lv.wanted) or ("bags full: %d crafts"):format(n)
             else
-                sub = ("%d min: %d crafts"):format(ns.db.planMinutes or 15, n) .. (lv and "  |cff66ccfflive|r" or "")
+                sub = ("%d min: %d crafts"):format(ns.db.planMinutes or 15, n)
+                    .. (Safety(row) > 0 and (" |cffbbbbbb(-%d safety)|r"):format(Safety(row)) or "")
+                    .. (lv and "  |cff66ccfflive|r" or "")
             end
             if Suspect(row) then sub = SUSPECT_MARK .. sub end
             -- bags full: what Queue really adds is full reagent stacks

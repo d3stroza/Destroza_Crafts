@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.4
+- Auction house Top 3, "15 min": cooking recipes now subtract the Iron Oven safety net (Vendor Crafts > Advanced, default 10 crafts), as "Queue Iron Oven 15 min" in the profession window does - in the numbers, the ranking and the Queue menu. The line shows it, e.g. "15 min: 290 crafts (-10 safety)".
+- Queue menu at the auction house: "Bags full" shows how many crafts really fit in your bags (it showed the AH supply, e.g. 999).
+
 ## v1.20.3
 - Skill-Up Crafts: tools you need for the route (Arclight Spanner, Gyromatic Micro-Adjustor, Blacksmith Hammer) and don't have in your bags are now crafted in the route as soon as your skill allows it, marked "(tool - you have none)". Buying is only planned when the tool can't be made yet or buying costs less than half. Also in a locked route.
 - Skill-Up Crafts: the buttons under the route slider fit the sidebar again ("Start: my skill", "Target: max").
