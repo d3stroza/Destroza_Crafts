@@ -898,14 +898,14 @@ local function BuildSidebar(side)
     AdvHead("Best for you now")
     Check("Top pick by planned time", "topPickTime",
         "Off (default): the top pick is the craft with the most profit for a bag full of crafts - what a right-click on Queue adds. On: the most profit in the planned crafting time.")
-    Place(W.Check(side, "Top 3 at the auction house", function() return ns.db.ahTop3 end,
-        function(v) ns.db.ahTop3 = v; if ns.OnAHToggle then ns.OnAHToggle() end end,
-        "The panel with the 3 best crafts under Naowh's Scan Prices button. Building it recalculates every vendor craft when the auction house opens, which can cause a short stutter. Off: no panel and no calculation when you open the AH."),
+    Place(W.Check(side, "Top 3 at the auction house", function() return ns.Top3On() end,
+        function(v) ns.SetTop3(v) end,
+        "The panel with the 3 best crafts under Naowh's Scan Prices button - for this character (also switchable right at the auction house). Building it recalculates every vendor craft when the auction house opens, which can cause a short stutter. Off: no panel and no calculation when you open the AH."),
         W.CHECK_ROW)
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
 
     local DEF = { minProfit = 0, minROI = 0, scanWarnHours = 24, addToQueue = true,
-        bagSpaceLimit = true, ahTop3 = true }
+        bagSpaceLimit = true }
     local function PaintAdv()
         local open = ns.db.vcAdvanced and true or false
         for _, w in ipairs(adv) do w:SetShown(open) end
@@ -1079,6 +1079,40 @@ end
 -- right: choose the amount) - the window is not needed for it.
 -------------------------------------------------------------------------------
 local ahPanel
+
+-- Top 3 panel on or off, per character (default on).
+function ns.Top3On() return not (ns.cdb and ns.cdb.ahTop3 == false) end
+function ns.SetTop3(v)
+    ns.cdb.ahTop3 = (not v) and false or nil
+    if ns.ahSwitch then ns.ahSwitch.check:Update() end
+    if ns.OnAHToggle then ns.OnAHToggle() end
+end
+
+-- Small switch under Naowh's Scan Prices button, always there at the AH:
+-- cheap to build, the panel itself only when it is on.
+local function BuildAHSwitch()
+    if ns.ahSwitch then return end
+    local ah = _G.AuctionHouseFrame
+    if not ah then return end
+    local f = CreateFrame("Frame", nil, ah)
+    f:SetSize(230, 26)
+    f:SetFrameStrata("HIGH")
+    W.Skin(f, 0.92, 0.12)
+    local nb = NaowhScanButton()
+    if nb then
+        f:SetPoint("TOPLEFT", nb, "BOTTOMLEFT", 0, -4)
+    else
+        f:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 0, -36)
+    end
+    local c = W.Check(f, "Destroza: Top 3 crafts", function() return ns.Top3On() end,
+        function(v) ns.SetTop3(v) end,
+        "Shows the 3 best vendor crafts here. Saved for this character.\n\nOff: no panel and no calculation when you open the auction house.")
+    c:SetPoint("LEFT", 8, 0)
+    c:SetPoint("RIGHT", -6, 0)
+    f.check = c
+    ns.ahSwitch = f
+end
+
 local function BuildAH()
     if ahPanel then return end
     local ah = _G.AuctionHouseFrame
@@ -1087,12 +1121,7 @@ local function BuildAH()
     p:SetSize(560, 160)
     p:SetFrameStrata("HIGH")
     W.Skin(p, 0.92, 0.12)
-    local nb = NaowhScanButton()
-    if nb then
-        p:SetPoint("TOPLEFT", nb, "BOTTOMLEFT", 0, -4)
-    else
-        p:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 0, -36)
-    end
+    p:SetPoint("TOPLEFT", ns.ahSwitch or ah, "BOTTOMLEFT", 0, ns.ahSwitch and -2 or -36)
     local btn = W.Button(p, "Vendor Crafts live", 160, 24, function() ns.LiveClick() end)
     btn.idleText = "Vendor Crafts live"
     btn:SetPoint("TOPLEFT", 6, -6)
@@ -1226,7 +1255,7 @@ end
 
 function ns.PaintAHPick()
     if not ahPanel then return end
-    local open = ns.AHOpen() and ns.db.ahTop3 ~= false
+    local open = ns.AHOpen() and ns.Top3On()
     ahPanel:SetShown(open)
     if not open then return end
     local r, g, b = W.Accent()
@@ -1281,7 +1310,11 @@ end
 
 ns.OnAHToggle = function()
     PaintTop()
-    if ns.db.ahTop3 == false then
+    if ns.AHOpen() then
+        BuildAHSwitch()
+        if ns.ahSwitch then ns.ahSwitch.check:Update() end
+    end
+    if not ns.Top3On() then
         -- panel off: nothing is built or calculated when the AH opens
         if ahPanel then ahPanel:Hide() end
         return

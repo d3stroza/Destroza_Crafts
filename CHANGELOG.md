@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.18.2
+- "Top 3 at the auction house" is now saved per character, and there is a switch for it right at the auction house (under Naowh's Scan Prices button), so characters that don't use it never see or calculate the panel. The switch in the window does the same.
+
 ## v1.18.1
 - New option under Vendor Crafts > Advanced > Best for you now: "Top 3 at the auction house" (on by default). Off: the panel under Naowh's Scan Prices button is not built and no vendor craft is recalculated when you open the auction house - no short stutter on opening.
 
