@@ -467,8 +467,34 @@ local function LogChanges(reason)
     lastShown = now
 end
 
+-- What the list depends on: the AH scan, your bags, your skills and the
+-- profession choice. Opening the window again with all of it unchanged (and
+-- the last calculation under a minute old) only repaints - no recalculation.
+local lastSig, lastCalcAt = nil, 0
+local function InputSig()
+    local nf = ns.Naowh()
+    local scan = nf and nf.AuctionScanTime and nf.AuctionScanTime() or 0
+    local parts = { scan, ns.BagGen and ns.BagGen() or 0, ns.FreeBagSlots() }
+    local skills = ns.ReadSkills()
+    for id, rank in pairs(skills) do parts[#parts + 1] = id .. "=" .. rank end
+    for id, on in pairs(ns.cdb.profs or {}) do if on then parts[#parts + 1] = "p" .. id end end
+    table.sort(parts, function(a, b) return tostring(a) < tostring(b) end)
+    return table.concat(parts, ",")
+end
+local origRecalc = ns.Recalc
+ns.Recalc = function(...)
+    local r = origRecalc(...)
+    lastSig, lastCalcAt = InputSig(), GetTime()
+    return r
+end
+
 function ns.Refresh(reason)
     if not frame or not frame.vendorPage:IsShown() then return end
+    if reason == "window opened" and lastSig and #(ns.results or {}) > 0 and (ns.stats.pending or 0) == 0
+        and GetTime() - lastCalcAt < 60 and InputSig() == lastSig then
+        Paint()       -- nothing changed: keep the list as it is
+        return
+    end
     ns.ReadSkills()
     ns.Recalc()
     LogChanges(reason or "button")

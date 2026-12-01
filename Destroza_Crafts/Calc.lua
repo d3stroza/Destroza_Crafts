@@ -643,6 +643,7 @@ bagWatch:RegisterEvent("BAG_UPDATE_DELAYED")
 pcall(bagWatch.RegisterEvent, bagWatch, "BAG_CONTAINER_UPDATE")
 bagWatch:SetScript("OnEvent", function() fitGen = fitGen + 1 end)
 function ns.ForgetBagFits() fitGen = fitGen + 1 end
+function ns.BagGen() return fitGen end
 
 function ns.CraftsThatFit(row, wanted)
     local free = math.max(0, ns.FreeBagSlots() - ns.KEEP_FREE)
