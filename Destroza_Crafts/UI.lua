@@ -329,6 +329,8 @@ local function Paint()
             line.known:SetShown(row.known)
             local name = row.name or ("item " .. row.item)
             if row.made > 1 then name = name .. " |cffbbbbbbx" .. row.made .. "|r" end
+            line.star.text:SetText(ns.IsFavorite(row.spell) and "|cffffd200*|r" or "|cff444444*|r")
+            line.star:SetShown(ns.HasFavorites())
             local ignored = ns.db.ignoredRecipes[row.spell]
             if ignored then name = name .. " |cff888888IGNORED|r" end
             line:SetAlpha(ignored and 0.5 or 1)
@@ -780,6 +782,9 @@ local function RowClick(line, button, fresh)
               tip = "As many as fit in your bags (and the AH supply allows)." },
             { text = "Choose the amount...", func = function() AmountMenu(row, fresh) end,
               tip = "1 stack, half the bags, the planned time or your own number." },
+            { text = ns.IsFavorite(row.spell) and "Remove from favorites" or "Add to favorites", disabled = not ns.HasFavorites(),
+              func = function() ns.ToggleFavorite(row.spell) end,
+              tip = "The same star as in Naowh's profession window (per character)." },
             { text = ign and "Stop ignoring this recipe" or "Ignore this recipe", func = function()
                 if ign then ns.db.ignoredRecipes[row.spell] = nil else ns.db.ignoredRecipes[row.spell] = true end
                 ns.QueueRefresh("ignore")
@@ -878,8 +883,11 @@ local function BuildSidebar(side)
 
     Head("Recipes")
     Check("Learned recipes only", "learnedOnly", "Off: every recipe in Naowh's database, learned or not. With Count all my characters: learned by any of them.")
-    Check("Naowh favorites only", "favoritesOnly",
-        "Only recipes you starred as favorite in Naowh's profession window (the star next to the recipe name). Favorites are per character. All other filters still apply.")
+    Check("Favorites first", "favoritesFirst",
+        "Starred recipes stay on top of the list, whatever you sort by. The star is the same as in Naowh's profession window (per character).")
+        :SetActiveWhen(ns.HasFavorites, "Inactive: Naowh's Professions module (NaowhForever_Professions) is not loaded.")
+    Check("Favorites only", "favoritesOnly",
+        "Only starred recipes: click the star in front of a row, or the star in Naowh's profession window - it is the same list (per character). All other filters still apply.")
         :SetActiveWhen(ns.HasFavorites, "Inactive: Naowh's Professions module (NaowhForever_Professions) is not loaded.")
     Check("Show ignored recipes", "showIgnoredRecipes", "Also list recipes you ignored (right-click a row > Ignore this recipe). They stay out of the top pick.")
     Check("Only what my skill allows", "skillOnly", "Hide recipes that need more skill than you have.")
@@ -1699,7 +1707,23 @@ local function BuildList(list)
 
         line.icon = line:CreateTexture(nil, "ARTWORK")
         line.icon:SetSize(16, 16)
-        line.icon:SetPoint("LEFT", 6, 0)
+        line.icon:SetPoint("LEFT", 22, 0)
+        -- favorite star (Naowh's favorites), as on the Portfolio tab
+        local star = CreateFrame("Button", nil, line)
+        star:SetSize(16, ROW_H)
+        star:SetPoint("LEFT", 3, 0)
+        star:SetFrameLevel(line:GetFrameLevel() + 2)
+        star.text = W.Text(star, 16, 1)
+        star.text:SetPoint("CENTER", 0, -3)
+        star:SetScript("OnClick", function() if line.data then ns.ToggleFavorite(line.data.spell) end end)
+        star:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine("Favorite", 1, 1, 1)
+            GameTooltip:AddLine("The same star as in Naowh's profession window (per character). Recipes > Favorites first / Favorites only.", 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        star:SetScript("OnLeave", GameTooltip_Hide)
+        line.star = star
         line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         line.known = line:CreateTexture(nil, "OVERLAY")
         line.known:SetSize(11, 11)
@@ -1711,8 +1735,8 @@ local function BuildList(list)
         for ci, col in ipairs(COLUMNS) do
             local fs = W.Text(line, 11, 1)
             if ci == 1 then
-                fs:SetPoint("LEFT", line, "LEFT", cx + 22, 0)
-                fs:SetWidth(col.w - 24)
+                fs:SetPoint("LEFT", line, "LEFT", cx + 38, 0)
+                fs:SetWidth(col.w - 40)
             else
                 fs:SetPoint("LEFT", line, "LEFT", cx, 0)
                 fs:SetWidth(col.w)

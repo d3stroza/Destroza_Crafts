@@ -23,6 +23,7 @@ local DEFAULTS = {
     showCrafter = true,      -- the Crafter column
     countAlts = false,       -- learned/skill filters: any of my characters
     learnedOnly = false,     -- only recipes this character knows
+    favoritesFirst = false,  -- favorites on top of the list, whatever you sort by
     favoritesOnly = false,   -- only recipes starred as favorite in Naowh's profession window
     skillOnly = false,       -- only recipes your current skill allows
     vendorOnly = false,      -- only crafts whose reagents all come from a merchant
@@ -379,7 +380,7 @@ f:SetScript("OnEvent", function(_, event, name)
         -- account-wide settings profiles; recipes, writs, broker lots, characters etc. stay account data
         DestrozaProfiles.Init({
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
-            keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "skillOnly", "vendorOnly",
+            keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "favoritesFirst", "skillOnly", "vendorOnly",
                 "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
                 "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },

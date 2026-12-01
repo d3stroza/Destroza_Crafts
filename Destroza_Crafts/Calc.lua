@@ -351,6 +351,16 @@ function ns.IsFavorite(spell)
     local ok, store = pcall(F.Store)
     return ok and type(store) == "table" and store[spell] == true or false
 end
+-- Star / un-star a recipe in Naowh's favorites (the same star as in its
+-- profession window, per character).
+function ns.ToggleFavorite(spell)
+    local nf = _G.NaowhForever
+    local F = nf and nf.ProfFavorites
+    if not (F and F.Toggle and spell) then return end
+    pcall(F.Toggle, { spell = spell })
+    if ns.QueueRefresh then ns.QueueRefresh("favorite changed") end
+end
+
 function ns.HasFavorites()
     local nf = _G.NaowhForever
     return nf and nf.ProfFavorites and nf.ProfFavorites.Store and true or false
@@ -365,7 +375,7 @@ favHook:SetScript("OnEvent", function(self)
     local F = nf and nf.ProfFavorites
     if F and F.Toggle then
         hooksecurefunc(F, "Toggle", function()
-            if ns.db and ns.db.favoritesOnly and ns.QueueRefresh then ns.QueueRefresh("favorite changed") end
+            if ns.db and (ns.db.favoritesOnly or ns.db.favoritesFirst) and ns.QueueRefresh then ns.QueueRefresh("favorite changed") end
         end)
     end
 end)
@@ -423,7 +433,11 @@ function ns.Sort()
     if db.sortKey == "gph" then db.sortKey, db.sortDesc = "bags", true end   -- the Gold/h column is gone
     local key = SORT[db.sortKey] or SORT.profit
     local desc = db.sortDesc
+    local favFirst = db.favoritesFirst and ns.HasFavorites()
+    local fav = {}
+    if favFirst then for _, r in ipairs(ns.results) do fav[r] = ns.IsFavorite(r.spell) end end
     table.sort(ns.results, function(a, b)
+        if favFirst and fav[a] ~= fav[b] then return fav[a] end
         local x, y = key(a), key(b)
         if x == y then
             local an, bn = a.name or "", b.name or ""

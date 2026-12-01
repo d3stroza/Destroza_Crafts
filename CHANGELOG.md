@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.0
+- Vendor Crafts: favorite star in front of every row (click to star / un-star), as on the Portfolio tab. It is the same star as in Naowh's profession window (per character), so both stay in sync.
+- New switch under Recipes: "Favorites first" - starred recipes stay on top whatever you sort by. "Naowh favorites only" is now called "Favorites only".
+- Row menu: "Add to favorites" / "Remove from favorites".
+
 ## v1.21.0
 - Skill-Up Tracker rebuilt as a step list: every step of the route in order with icon, number of crafts, name and skill range, trainer steps included.
   - An arrow and a highlight mark the step you are on; it shows the crafts left, the chance and a bar for how far you are in its skill range.
