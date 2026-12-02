@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.27.0
+- Portfolio: the stock of all characters (bags and bank) now comes from Syndicator, Baganator's data addon. Without it EllesmereUI Bags' offline inventory as before, else only the character you are on. Each character shows up once it has logged in with Syndicator (bank: once the bank was opened).
+
 ## v1.26.0
 - Profit Crafts and Skill-Up: three icon buttons in the top row switch the ways to sell results on and off - Vendor, Disenchant and Auction House. Same settings as the switches in the sidebar; on = icon in colour with an accent border, off = greyed out.
 - Profit Crafts: the three buttons replace the "AH sale" button.

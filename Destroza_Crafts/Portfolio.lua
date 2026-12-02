@@ -2,8 +2,9 @@
 -- own is worth now, what you paid for it and what you gained or lost.
 --
 -- Nothing to enter by hand:
---  * Stock: bags and bank of every character from EllesmereUI's offline
---    inventory (EllesmereUIBagsInventoryDB); without it only this character.
+--  * Stock: bags and bank of every character from Syndicator (Baganator's
+--    data addon) or EllesmereUI's offline inventory (EllesmereUIBagsInventoryDB);
+--    without either only this character.
 --  * Purchase prices: Naowh Forever's Ledger (AH and vendor purchases and
 --    sales of all your characters). Cost basis = moving average: every
 --    purchase adds to the pool, every sale takes out at the average.
@@ -123,7 +124,7 @@ local function Categorize(id)
 end
 
 -------------------------------------------------------------------------------
--- Stock: every character's bags and bank (EllesmereUI), at most once a second
+-- Stock: every character's bags and bank (Syndicator or EllesmereUI), at most once a second
 -------------------------------------------------------------------------------
 local inv, invT, invFull
 local function AddCount(t, id, guid, field, n)
@@ -141,7 +142,36 @@ local function Inventory()
     local items, chars = {}, {}
     local euiDB = _G.EllesmereUIBagsInventoryDB
     local excluded = db().exclude
-    if type(euiDB) == "table" and type(euiDB.chars) == "table" then
+    local syn = _G.Syndicator and _G.Syndicator.API
+    local synChars = syn and syn.GetAllCharacters and syn.IsReady and syn.IsReady() and syn.GetAllCharacters()
+    if synChars and #synChars > 0 then
+        -- Syndicator (comes with Baganator): Characters["Name-Realm"].bags/bank
+        -- = { [bag] = { [slot] = { itemID, itemCount, ... } } }
+        for _, key in ipairs(synChars) do
+            local c = syn.GetByCharacterFullName(key)
+            local d = type(c) == "table" and c.details
+            if d then
+                chars[key] = { name = d.character or key:match("^[^-]+"), full = key, class = d.className }
+                if not excluded[key] then
+                    for _, field in ipairs({ "bags", "bank" }) do
+                        local list = c[field]
+                        if type(list) == "table" then
+                            for _, bag in pairs(list) do
+                                if type(bag) == "table" then
+                                    for _, it in pairs(bag) do
+                                        if type(it) == "table" and it.itemID then
+                                            AddCount(items, it.itemID, key, field, it.itemCount or 1)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        invFull = true
+    elseif type(euiDB) == "table" and type(euiDB.chars) == "table" then
         for guid, c in pairs(euiDB.chars) do
             if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") then
                 chars[guid] = { name = c.name and (c.name:match("^(%S+)") or c.name), full = c.name, class = c.class,
@@ -167,7 +197,7 @@ local function Inventory()
         end
         invFull = true
     else
-        -- no EllesmereUI Bags: only what this character carries
+        -- neither Syndicator nor EllesmereUI Bags: only what this character carries
         invFull = false
         local guid = UnitGUID("player") or "me"
         chars[guid] = { name = UnitName("player"), class = select(2, UnitClass("player")) }
@@ -424,7 +454,7 @@ local COLS = {
 }
 local COL_TIPS = {
     item = "Click: sort by name.",
-    held = "How many you own on all counted characters (bags and bank, as EllesmereUI last saw them).",
+    held = "How many you own on all counted characters (bags and bank, as Baganator/Syndicator or EllesmereUI Bags last saw them).",
     avg = "What you paid per item on average (Naowh Ledger: AH and vendor purchases). Moving average: sales take out at the average.",
     net = "Naowh market price minus the 5% AH cut - what one sells for now.",
     value = "Qty x Now.",
@@ -768,7 +798,7 @@ local function Paint()
     local _, full = Inventory()
     local shown = #display
     local extra = ""
-    if not full then extra = "   |cffff9933only this character - EllesmereUI Bags not found|r" end
+    if not full then extra = "   |cffff9933only this character - neither Baganator (Syndicator) nor EllesmereUI Bags found|r" end
     if not m.any then extra = extra .. "   |cffff9933Naowh Ledger is off: no purchase prices|r" end
     if searchText ~= "" then extra = extra .. ("   |cffffd200%d match|r"):format(shown) end
     status:SetText(ScanBadge() .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
