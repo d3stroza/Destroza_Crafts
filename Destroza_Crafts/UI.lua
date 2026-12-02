@@ -1605,36 +1605,19 @@ local function BuildList(list)
     best:SetScript("OnLeave", GameTooltip_Hide)
 
     -------------------------------------------------------------------------
-    -- AH sale toggle (same setting as "Sell results on the AH")
+    -- Sell toggles: Vendor / Disenchant / AH (same settings as the sidebar)
     -------------------------------------------------------------------------
-    ahToggle = W.Button(list, "Sell on AH", 124, 28, function()
-        ns.db.sellAH = not ns.db.sellAH
-        if ns.sellAHCheck then ns.sellAHCheck:Update() end
-        ns.PaintAHToggle()
-        ns.QueueRefresh("sell on AH")
-    end)
+    ahToggle = W.SellToggles(list, 28, function() return ns.db end, function()
+        W.UpdateAll(widgets)
+        ns.QueueRefresh("sell ways")
+    end, {
+        sellVendor = "Count the result's vendor price.",
+        sellDE = "Count what disenchanting the result gives (dust/essences at AH prices after the 5% cut; needs an enchanter). Rows that pay most disenchanted show a purple DE before the profit.",
+        sellAH = "Count the result's auction price (after the 5% cut). Of all ways that are on, the one that pays most counts. Rows sold on the AH show an orange AH before the profit.",
+    })
     ahToggle:SetPoint("RIGHT", liveBtn, "LEFT", -10, 0)
-    Big(ahToggle)
-    ahToggle.tint = ahToggle:CreateTexture(nil, "BACKGROUND", nil, 1)
-    ahToggle.tint:SetAllPoints()
-    ns.PaintAHToggle = function()
-        local on = ns.db.sellAH and true or false
-        local r, g, b = W.Accent()
-        ahToggle.text:SetText(on and "AH sale: |cff50e050ON|r" or "AH sale: |cff999999OFF|r")
-        ahToggle.tint:SetColorTexture(r, g, b, on and 0.14 or 0)
-        if not ahToggle:IsMouseOver() then
-            if on then W.SetBorder(ahToggle, r, g, b, 0.6) else W.SetBorder(ahToggle, 1, 1, 1, 0.15) end
-        end
-    end
-    ahToggle:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine("Sell results on the AH", 1, 1, 1)
-        GameTooltip:AddLine("On: a result's auction price (after the 5% cut) counts when it pays more than the vendor price. Rows sold on the AH show an orange AH before the profit.", 0.85, 0.85, 0.85, true)
-        GameTooltip:AddLine("Off: results are priced at the vendor only.", 0.85, 0.85, 0.85, true)
-        GameTooltip:AddLine("Same setting as the checkbox in the sidebar.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    ahToggle:HookScript("OnLeave", function() GameTooltip:Hide(); ns.PaintAHToggle() end)
+    widgets[#widgets + 1] = ahToggle
+    ns.PaintAHToggle = function() ahToggle:Update() end
 
     -------------------------------------------------------------------------
     -- Search bar: filters the rows by item name (or profession)

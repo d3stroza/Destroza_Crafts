@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.26.0
+- Profit Crafts and Skill-Up: three icon buttons in the top row switch the ways to sell results on and off - Vendor, Disenchant and Auction House. Same settings as the switches in the sidebar; on = icon in colour with an accent border, off = greyed out.
+- Profit Crafts: the three buttons replace the "AH sale" button.
+
 ## v1.25.0
 - Queue menu (right-click a recipe, or the Queue button at the auction house): the first option is now always **30 min crafting** - the time you can craft without being logged out as AFK.
 - Recipes that need an Iron Oven (cooking) or a camp station (Tanning Rack, Spinning Wheel, Sewing Machine, Loom) also offer **15 min at the station** and **15 min with safety net** (minus the Iron Oven safety net from Advanced).

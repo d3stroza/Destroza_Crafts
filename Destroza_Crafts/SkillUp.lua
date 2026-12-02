@@ -1836,7 +1836,11 @@ local function BuildSidebar(side, area)
     end
     local function Check(label, key, tip)
         Place(W.Check(side, label, function() return db()[key] end,
-            function(v) db()[key] = v; QueueRefresh() end, tip), 19)
+            function(v)
+                db()[key] = v
+                for _, w in ipairs(widgets) do if w.Update then w:Update() end end   -- the toggles in the top row
+                QueueRefresh()
+            end, tip), 19)
     end
     local function Slider(label, key, minV, maxV, step, fmt, tip, icon, shared, edit)
         local store = shared and function() return ns.db end or db
@@ -2017,7 +2021,7 @@ end
 local function BuildList(list)
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
-    status:SetPoint("RIGHT", list, "RIGHT", -472, 0)
+    status:SetPoint("RIGHT", list, "RIGHT", -558, 0)
     local refresh = W.Button(list, "Plan Route", 86, 22, function() Replan() end,
         "Works out the cheapest route with the current settings, prices and skill. Opening the tab, changing a setting or gaining a skill point does not plan by itself (that took seconds); the button glows in your accent colour when the route is out of date.")
     planBtn = refresh
@@ -2040,6 +2044,16 @@ local function BuildList(list)
         if ns.SUTracker then ns.SUTracker.Toggle() end
     end, "A small window for crafting: the step you are on, crafts left and your materials. Stays open without this window (also Ctrl + left-click on the minimap button).")
     trackBtn:SetPoint("RIGHT", lockBtn, "LEFT", -10, 0)
+    local sell = W.SellToggles(list, 22, db, function()
+        for _, w in ipairs(widgets) do if w.Update then w:Update() end end
+        QueueRefresh()
+    end, {
+        sellVendor = "Results go to a vendor.",
+        sellDE = "Results get disenchanted and the dust/essences sold on the AH (needs an enchanter).",
+        sellAH = "Results get sold on the AH (after the 5% cut) - only when they are listed often enough.",
+    })
+    sell:SetPoint("RIGHT", trackBtn, "LEFT", -10, 0)
+    widgets[#widgets + 1] = sell
 
     local headBar = CreateFrame("Frame", nil, list)
     headBar:SetPoint("TOPLEFT", 0, -30)

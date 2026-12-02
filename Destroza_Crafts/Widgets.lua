@@ -182,6 +182,80 @@ function W.Button(parent, text, w, h, onClick, tip)
 end
 
 -------------------------------------------------------------------------------
+-- Square on/off button with an icon. On: icon in full colour, accent border
+-- and a light accent tint. Off: icon greyed out and dim.
+-- W.IconToggle(parent, size, icon, get, set, title, tip) -> b with b:Update().
+-------------------------------------------------------------------------------
+function W.IconToggle(parent, size, icon, get, set, title, tip)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    W.Skin(b, 0.6, 0.15, 0.03, 0.025, 0.02)
+    b.tint = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.tint:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 3, -3)
+    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.icon:SetTexture(icon)
+    function b:Update()
+        local on = get() and true or false
+        local r, g, bl = W.Accent()
+        self.icon:SetDesaturated(not on)
+        self.icon:SetAlpha(on and 1 or 0.35)
+        self.tint:SetColorTexture(r, g, bl, on and 0.14 or 0)
+        if self:IsMouseOver() then
+            W.SetBorder(self, r, g, bl, 0.9)
+        elseif on then
+            W.SetBorder(self, r, g, bl, 0.6)
+        else
+            W.SetBorder(self, 1, 1, 1, 0.15)
+        end
+    end
+    b:SetScript("OnClick", function(self)
+        set(not get())
+        self:Update()
+    end)
+    b:SetScript("OnEnter", function(self)
+        local r, g, bl = W.Accent()
+        W.SetBorder(self, r, g, bl, 0.9)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddDoubleLine(title, get() and "|cff50e050ON|r" or "|cff999999OFF|r", 1, 1, 1)
+        if tip then GameTooltip:AddLine(tip, 0.85, 0.85, 0.85, true) end
+        GameTooltip:AddLine("Click: on / off", 0.6, 0.8, 1)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self) GameTooltip:Hide(); self:Update() end)
+    b:Update()
+    return b
+end
+
+-- The three "sell the results" toggles side by side (Vendor, Disenchant,
+-- Auction House). store() returns the table holding sellVendor / sellDE /
+-- sellAH; changed() runs after a click. Returns a frame with :Update().
+local SELL_ICONS = "Interface\\AddOns\\" .. (...) .. "\\media\\"
+function W.SellToggles(parent, size, store, changed, tips)
+    local f = CreateFrame("Frame", nil, parent)
+    local gap = 4
+    f:SetSize(size * 3 + gap * 2, size)
+    f.buttons = {}
+    local list = {
+        { "sellVendor", "Vendor", "Sell results to a vendor" },
+        { "sellDE", "Disenchant", "Disenchant results" },
+        { "sellAH", "Auction", "Sell results on the AH" },
+    }
+    for i, t in ipairs(list) do
+        local key = t[1]
+        local b = W.IconToggle(f, size, SELL_ICONS .. t[2],
+            function() return store()[key] end,
+            function(v) store()[key] = v; if changed then changed(key, v) end end,
+            t[3], tips and tips[key])
+        b:SetPoint("LEFT", f, "LEFT", (i - 1) * (size + gap), 0)
+        f.buttons[i] = b
+    end
+    function f:Update() for _, b in ipairs(self.buttons) do b:Update() end end
+    return f
+end
+
+-------------------------------------------------------------------------------
 -- Switch in the EllesmereUI style: label on the left, a pill on the right.
 -- On: accent-coloured track, knob right. Off: dark grey track, dim knob left.
 -- Same look and colours as EllesmereUI's toggles (track #444 at 65% off,
