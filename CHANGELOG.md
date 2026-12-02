@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.24.0
+- Profit Crafts: the list is worked out only when you ask for it - Refresh, Check live, the auction house button, right-click on the minimap button or a changed setting. Opening the window, a finished AH scan, bag changes and skill points no longer recalculate by themselves; instead the Refresh button glows in the accent colour when new data is in (checked every 2 seconds while the window is open, inputs only). Before the first calculation the list says to press Refresh.
+
 ## v1.23.1
 - Uniform style across the Destroza addons: buttons are 22 px (normal), 18 px (small) or 28 px (large) high - the 20, 24, 26 and 34 px ones moved to these sizes.
 

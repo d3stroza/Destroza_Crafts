@@ -400,6 +400,9 @@ local function Paint()
     if not ns.NaowhReady() then
         emptyText:SetText("Naowh Forever: Professions is not loaded.\n|cffbbbbbbEnable it in the AddOns list and /reload.|r")
         emptyText:Show()
+    elseif #list == 0 and not ns.calcDone and ns.ScanAge() then
+        emptyText:SetText("Press |cffffd200Refresh|r (top right) to work out the profitable crafts.\n|cffbbbbbbThe list is only calculated when you ask for it - the button glows when there is new data.|r")
+        emptyText:Show()
     elseif #list == 0 and not ns.ScanAge() then
         emptyText:SetText("No AH scan yet.\n|cffbbbbbbOpen the Auction House and run Naowh's scan - the list fills in by itself.|r")
         emptyText:Show()
@@ -487,20 +490,43 @@ local origRecalc = ns.Recalc
 ns.Recalc = function(...)
     local r = origRecalc(...)
     lastSig, lastCalcAt = InputSig(), GetTime()
+    ns.calcDone = true
     return r
 end
 
+-- The list is worked out only when you ask: Refresh, Check live, the AH
+-- button, a changed setting. New data on its own (an AH scan, bags, a skill
+-- point, opening the window) only lights up the Refresh button.
+local refreshBtn
+local AUTO = { ["window opened"] = true, ["profession skill or recipe changed"] = true, ["auto"] = true }
+local function PaintRefreshHint()
+    if not refreshBtn then return end
+    local stale = ns.NaowhReady() and ns.ScanAge() and (not lastSig or InputSig() ~= lastSig)
+    refreshBtn.stale = stale and true or false
+    if refreshBtn:IsMouseOver() then return end
+    if stale then
+        local r, g, b = W.Accent()
+        W.SetBorder(refreshBtn, r, g, b, 0.9)
+        refreshBtn.text:SetTextColor(r, g, b, 1)
+    else
+        W.SetBorder(refreshBtn, 1, 1, 1, 0.15)
+        refreshBtn.text:SetTextColor(1, 1, 1, 0.9)
+    end
+end
+ns.PaintRefreshHint = PaintRefreshHint
+
 function ns.Refresh(reason)
     if not frame or not frame.vendorPage:IsShown() then return end
-    if reason == "window opened" and lastSig and #(ns.results or {}) > 0 and (ns.stats.pending or 0) == 0
-        and GetTime() - lastCalcAt < 60 and InputSig() == lastSig then
-        Paint()       -- nothing changed: keep the list as it is
+    if AUTO[reason] then
+        Paint()       -- keep the list as it is; the button says when new data is in
+        PaintRefreshHint()
         return
     end
     ns.ReadSkills()
     ns.Recalc()
     LogChanges(reason or "button")
     Paint()
+    PaintRefreshHint()
 end
 
 local refreshQueued = false
@@ -515,17 +541,25 @@ end
 
 -- Recalcs nobody clicked for (items loading, skill changes): at most one every
 -- 3 seconds, so the list can't keep jumping.
-local autoAt, autoQueued = 0, false
 function ns.AutoRefresh(reason)
-    if not (frame and frame:IsShown()) or autoQueued then return end
-    local wait = math.max(0, autoAt + 3 - GetTime())
-    autoQueued = true
-    C_Timer.After(wait, function()
-        autoQueued = false
-        autoAt = GetTime()
-        if frame:IsShown() then ns.Refresh(reason) end
-    end)
+    -- no recalculation by itself any more: only the Refresh button lights up
+    if frame and frame:IsShown() then PaintRefreshHint() end
 end
+
+-- While the list is open, look every 2 seconds whether new data came in
+-- (a finished AH scan, bags, skills) - cheap, only the inputs are compared.
+local hintTicker
+local function WatchInputs(on)
+    if on and not hintTicker then
+        hintTicker = C_Timer.NewTicker(2, function()
+            if frame and frame:IsShown() and frame.vendorPage:IsShown() then PaintRefreshHint() end
+        end)
+    elseif not on and hintTicker then
+        hintTicker:Cancel()
+        hintTicker = nil
+    end
+end
+ns.WatchInputs = WatchInputs
 
 -------------------------------------------------------------------------------
 -- Row tooltip
@@ -1461,7 +1495,9 @@ local function BuildList(list)
         if f then b.text:SetFont(f, 13, fl) end
     end
     local refresh = W.Button(list, "Refresh", 104, 28, function() ns.Refresh() end,
-        "Recalculate with the latest scan, bag space and skills.")
+        "Works out the list with the latest scan, bag space and skills. It is only calculated when you ask for it; the button glows in your accent colour when there is new data (a new AH scan, bags or skills changed).")
+    refreshBtn = refresh
+    refresh:HookScript("OnLeave", function() PaintRefreshHint() end)
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -28)
     Big(refresh)
 
@@ -2014,10 +2050,11 @@ local function Build()
     BuildList(list)
     ns.SideStrip(vendorPage, side, list)
 
-    frame:HookScript("OnHide", function() ns.HideSources() end)
+    frame:HookScript("OnHide", function() ns.HideSources(); WatchInputs(false) end)
     frame:SetScript("OnShow", function()
         frame.PaintTabs()
         ns.ShowPage()
+        WatchInputs(true)
     end)
     frame:Hide()
 end
