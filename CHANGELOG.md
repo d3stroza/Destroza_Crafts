@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.25.0
+- Queue menu (right-click a recipe, or the Queue button at the auction house): the first option is now always **30 min crafting** - the time you can craft without being logged out as AFK.
+- Recipes that need an Iron Oven (cooking) or a camp station (Tanning Rack, Spinning Wheel, Sewing Machine, Loom) also offer **15 min at the station** and **15 min with safety net** (minus the Iron Oven safety net from Advanced).
+- Popups and right-click menus close on a left-click anywhere else - and that click does nothing else, so it no longer opens the menu again on the row below.
+
 ## v1.24.1
 - Profit Crafts: the sidebar scrolls with the mouse wheel (thin EllesmereUI-style bar) when it doesn't fit, instead of the window growing past the screen with Advanced open. The mouse wheel over a slider now scrolls the sidebar instead of changing the value (on every tab).
 

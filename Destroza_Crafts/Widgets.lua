@@ -137,10 +137,20 @@ function W.AtCursor(frame)
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 6, y / scale + 6)
 end
 
+-- A left-click anywhere else closes the popup - and only closes it: the
+-- row or button under that click ignores it (W.JustClosed).
+local closedAt = 0
+function W.JustClosed(button)
+    return button ~= "RightButton" and GetTime() - closedAt < 0.4
+end
+
 function W.CloseOnOutsideClick(frame)
     local watcher = CreateFrame("Frame", nil, frame)
-    watcher:SetScript("OnEvent", function()
-        if frame:IsShown() and not frame:IsMouseOver() then frame:Hide() end
+    watcher:SetScript("OnEvent", function(_, _, button)
+        if frame:IsShown() and not frame:IsMouseOver() then
+            if button ~= "RightButton" then closedAt = GetTime() end
+            frame:Hide()
+        end
     end)
     frame:HookScript("OnShow", function() pcall(watcher.RegisterEvent, watcher, "GLOBAL_MOUSE_DOWN") end)
     frame:HookScript("OnHide", function() watcher:UnregisterAllEvents() end)
@@ -798,6 +808,7 @@ end
 -------------------------------------------------------------------------------
 local menu
 function W.OpenMenu(title, items)
+    if W.JustClosed() then return end
     if not menu then
         menu = CreateFrame("Frame", "DestrozaCraftsMenu", UIParent)
         menu:SetFrameStrata("TOOLTIP")

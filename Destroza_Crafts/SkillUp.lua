@@ -2183,6 +2183,7 @@ local function BuildList(list)
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         line:SetScript("OnClick", function(self, button)
+            if W.JustClosed(button) then return end
             local step = self.step
             if button == "RightButton" then
                 if not step then return end

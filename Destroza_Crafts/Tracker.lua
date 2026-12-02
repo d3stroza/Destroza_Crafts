@@ -86,7 +86,8 @@ local function RowTooltip(self)
     GameTooltip:Show()
 end
 
-local function RowClick(self)
+local function RowClick(self, button)
+    if ns.W.JustClosed(button) then return end
     local e = self.e
     if not e or e.done or e.kind == "done" then return end
     local su = SU()

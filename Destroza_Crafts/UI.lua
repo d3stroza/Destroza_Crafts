@@ -670,7 +670,7 @@ local function RowTooltip(line)
     end
     GameTooltip:AddLine(" ")
     local where = ns.db.addToQueue and "queue" or "materials for"
-    GameTooltip:AddLine("Click: menu - " .. where .. " 15 min / bags full / an amount, ignore, link", 0.6, 0.8, 1, true)
+    GameTooltip:AddLine("Click: menu - " .. where .. " 30 min (15 min at an oven or station) / bags full / an amount, ignore, link", 0.6, 0.8, 1, true)
     GameTooltip:AddLine("Shift-click: link the item", 0.6, 0.8, 1)
     GameTooltip:Show()
 end
@@ -695,7 +695,48 @@ local function FullCount(row)
     return math.min(row.times, ns.MAX_CRAFTS)
 end
 
-local function Add(row, n, fresh)
+-- Crafts in a fixed time (30 min: the AFK limit; 15 min: an Iron Oven or a
+-- camp station stands that long), minus `safety` crafts, at most the AH
+-- supply and what fits in your bags.
+local function CraftsIn(row, minutes, safety)
+    if not row.cast or row.cast <= 0 then return 0 end
+    local n = math.floor(minutes * 60 / row.cast)
+    if row.times and row.times ~= INF then n = math.min(n, row.times) end
+    n = math.max(0, n - (safety or 0))
+    if n > 0 then n = ns.CraftsThatFit(row, n) end
+    return n
+end
+-- The 15-minute station a recipe needs: Iron Oven for cooking, else a camp
+-- station (Tanning Rack, Spinning Wheel, Sewing Machine, Loom).
+local function StationOf(row)
+    if row.prof and row.prof.id == 185 then return "Iron Oven" end
+    return ns.SU and ns.SU.StationOf and row.spell and ns.SU.StationOf(row.spell, row.item) or nil
+end
+
+local Add
+-- Menu lines for the time options: always 30 min; with a station also
+-- 15 min and 15 min minus the safety net.
+local function TimeItems(row, fresh)
+    local out = {}
+    local n30 = CraftsIn(row, 30, 0)
+    out[#out + 1] = { text = ("30 min crafting (%d crafts)"):format(n30), disabled = n30 < 1,
+        func = function() Add(row, n30, fresh) end,
+        tip = "As many crafts as you can make in 30 minutes - the time you can craft without being logged out as AFK. At most what fits in your bags." }
+    local st = StationOf(row)
+    if st then
+        local buf = ns.db.ovenBuffer or 10
+        local n15, n15s = CraftsIn(row, 15, 0), CraftsIn(row, 15, buf)
+        out[#out + 1] = { text = ("15 min %s (%d crafts)"):format(st, n15), disabled = n15 < 1,
+            func = function() Add(row, n15, fresh) end,
+            tip = ("As many crafts as fit in the 15 minutes a %s stands."):format(st) }
+        out[#out + 1] = { text = ("15 min with safety net (%d crafts)"):format(n15s), disabled = n15s < 1,
+            func = function() Add(row, n15s, fresh) end,
+            tip = ("15 minutes at the %s minus %d crafts, so you have time to place it and start. The safety net is under Profit Crafts > Advanced."):format(st, buf) }
+    end
+    return out
+end
+
+function Add(row, n, fresh)
     n = math.min(math.floor(n or 0), ns.MAX_CRAFTS)
     if n < 1 then
         print(("|cffffd200%s:|r no room in your bags for even one craft."):format(ns.NAME))
@@ -799,7 +840,7 @@ local function RowClick(line, button, fresh)
     local row = line.data
     if not row then return end
     -- the click that closes the amount menu must not queue the row below it
-    if (amountMenu and amountMenu:IsShown()) or GetTime() - menuClosedAt < 0.6 then return end
+    if (amountMenu and amountMenu:IsShown()) or GetTime() - menuClosedAt < 0.6 or W.JustClosed(button) then return end
     if IsModifiedClick("CHATLINK") and row.link then
         ChatEdit_InsertLink(row.link)
         return
@@ -808,14 +849,9 @@ local function RowClick(line, button, fresh)
         local ign = ns.db.ignoredRecipes[row.spell]
         local full = FullCount(row)
         if full > 0 then full = ns.CraftsThatFit(row, full) end   -- what really fits
-        local _, nTime = InTime(row)
-        local safety = Safety(row)
         GameTooltip:Hide()
-        W.OpenMenu(row.name or "?", {
-            { text = ("%d min crafting (%d crafts)"):format(ns.db.planMinutes or 15, nTime), disabled = nTime < 1,
-              func = function() Add(row, nTime, fresh) end,
-              tip = "As many crafts as your planned crafting time allows (Crafting time), at most what fits in your bags."
-                  .. (safety > 0 and (" Cooking: minus the Iron Oven safety net (%d crafts, Advanced)."):format(safety) or "") },
+        local items = TimeItems(row, fresh)
+        for _, it in ipairs({
             { text = ("Bags full (%d crafts)"):format(full), disabled = full < 1,
               func = function() Add(row, full, fresh and "full" or nil) end,
               tip = "As many as fit in your bags (and the AH supply allows)." },
@@ -829,7 +865,8 @@ local function RowClick(line, button, fresh)
                 ns.QueueRefresh("ignore")
             end, tip = "Ignored recipes leave the list, the top pick and the auction house top 3. Recipes > Show ignored recipes lists them again." },
             { text = "Link in chat", disabled = not row.link, func = function() ChatEdit_InsertLink(row.link) end },
-        })
+        }) do items[#items + 1] = it end
+        W.OpenMenu(row.name or "?", items)
     end
 end
 
@@ -1329,19 +1366,17 @@ local function BuildAH()
             local row = l.row
             if not row then return end
             GameTooltip:Hide()
-            local _, nTime = InTime(row)
             local nFull = FullCount(row)
             if nFull > 0 then nFull = ns.CraftsThatFit(row, nFull) end   -- what really fits
-            W.OpenMenu(row.name or "Queue", {
-                { text = ("%d min crafting (%d crafts)"):format(ns.db.planMinutes or 15, nTime), disabled = nTime < 1,
-                  func = function() Add(row, nTime, true) end,
-                  tip = "As many crafts as your planned crafting time allows (Profit Crafts > Crafting time), at most what fits in your bags. Cooking: minus the Iron Oven safety net (Profit Crafts > Advanced)." },
+            local items = TimeItems(row, true)
+            for _, it in ipairs({
                 { text = ("Bags full (%d crafts)"):format(nFull), disabled = nFull < 1,
                   func = function() Add(row, nFull, "full") end,
                   tip = "As many as fit in your bags, rounded down to full reagent stacks." },
                 { text = "Choose the amount...", func = function() AmountMenu(row, true) end,
                   tip = "1 stack, half the bags, the planned time or your own number." },
-            })
+            }) do items[#items + 1] = it end
+            W.OpenMenu(row.name or "Queue", items)
         end)
         l.queue:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         l.queue:SetPoint("RIGHT", -2, 0)
@@ -1349,7 +1384,7 @@ local function BuildAH()
             if not l.row then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(l.row.name or "Queue", 1, 1, 1)
-            GameTooltip:AddLine("Click: choose - planned time, bags full or your own amount", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Click: choose - 30 min (15 min at an oven or station), bags full or your own amount", 0.6, 0.8, 1)
             GameTooltip:AddLine("Empties Naowh's Craft Queue and Shopping List first, so only this craft is on them.", 1, 0.82, 0, true)
             GameTooltip:AddLine("The reagents go on Naowh's Shopping List - Check Prices there finds and buys them.", 0.85, 0.85, 0.85, true)
             GameTooltip:Show()

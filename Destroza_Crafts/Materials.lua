@@ -362,7 +362,8 @@ local function RowEnter(line)
     GameTooltip:Show()
 end
 
-local function RowClick(line)
+local function RowClick(line, button)
+    if ns.W.JustClosed(button) then return end
     local e = line.entry
     if not (e and e.kind == "recipe") then return end
     local row = { r = e.c.r, prof = ns.PROF_BY_ID[ns.SU.profID], known = false,

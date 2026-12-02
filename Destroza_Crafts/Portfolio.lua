@@ -872,6 +872,7 @@ local function ItemLines(card, n, y0)
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         line:SetScript("OnClick", function(self, button)
+            if W.JustClosed(button) then return end
             if not self.id then return end
             if button == "RightButton" then return P.OpenMenu(self.id) end
             JumpTo(self.id)
@@ -1478,6 +1479,7 @@ local function BuildList()
         line:SetScript("OnEnter", RowTooltip)
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:SetScript("OnClick", function(self, button)
+            if W.JustClosed(button) then return end
             if not self.id then return end
             if button == "RightButton" then return OpenMenu(self.id) end
             if IsShiftKeyDown() then

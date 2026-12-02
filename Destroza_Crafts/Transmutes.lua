@@ -711,6 +711,7 @@ local function BuildList(list)
         line:SetScript("OnLeave", GameTooltip_Hide)
         line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         line:SetScript("OnClick", function(self, button)
+            if W.JustClosed(button) then return end
             local row = self.row
             if not row then return end
             if IsShiftKeyDown() and row.e.item then
