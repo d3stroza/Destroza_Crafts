@@ -726,7 +726,7 @@ local function AmountMenu(row, fresh)
             m:Hide()
             if n and n > 0 and m.row then Add(m.row, n, m.fresh) end
         end
-        m.go = W.Button(m, "OK", 40, 20, Go)
+        m.go = W.Button(m, "OK", 40, 22, Go)
         m.go:SetPoint("LEFT", m.edit, "RIGHT", 4, 0)
         m.edit:SetScript("OnEnterPressed", Go)
         m.edit:SetScript("OnEscapePressed", function() m:Hide() end)
@@ -1208,7 +1208,7 @@ local function BuildAH()
     p:SetFrameStrata("HIGH")
     W.Skin(p, 0.92, 0.12)
     p:SetPoint("TOPLEFT", ns.ahSwitch or ah, "BOTTOMLEFT", 0, ns.ahSwitch and -2 or -36)
-    local btn = W.Button(p, "Profit Crafts live", 160, 24, function() ns.LiveClick() end)
+    local btn = W.Button(p, "Profit Crafts live", 160, 22, function() ns.LiveClick() end)
     btn.idleText = "Profit Crafts live"
     btn:SetPoint("TOPLEFT", 6, -6)
     ns.AddLiveButton(btn)
@@ -1460,12 +1460,12 @@ local function BuildList(list)
         local f, _, fl = b.text:GetFont()
         if f then b.text:SetFont(f, 13, fl) end
     end
-    local refresh = W.Button(list, "Refresh", 104, 34, function() ns.Refresh() end,
+    local refresh = W.Button(list, "Refresh", 104, 28, function() ns.Refresh() end,
         "Recalculate with the latest scan, bag space and skills.")
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -28)
     Big(refresh)
 
-    local liveBtn = W.Button(list, "Check live", 130, 34, function() ns.LiveClick() end)
+    local liveBtn = W.Button(list, "Check live", 130, 28, function() ns.LiveClick() end)
     liveBtn.idleText = "Check live"
     ns.AddLiveButton(liveBtn)
     liveBtn:SetPoint("RIGHT", refresh, "LEFT", -6, 0)
@@ -1804,7 +1804,7 @@ local function BuildList(list)
     emptyText:SetJustifyH("CENTER")
     emptyText:SetWordWrap(true)
     -- "No craft passes the filters": one click back to the default filters
-    emptyText.reset = W.Button(body, "Reset filters", 130, 24, function()
+    emptyText.reset = W.Button(body, "Reset filters", 130, 22, function()
         local D = ns.DEFAULTS or {}
         for _, k in ipairs({ "learnedOnly", "favoritesOnly", "skillOnly", "vendorOnly", "hideLoss", "hideUnpriced",
             "useAH", "minProfit", "minROI" }) do
@@ -1977,7 +1977,7 @@ local function Build()
     ver:SetJustifyH("RIGHT")
     ver:SetText("v" .. (((C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata)("Destroza_Crafts", "Version") or "?"))
 
-    local prof = W.Button(frame, "Profiles", 70, 20, function()
+    local prof = W.Button(frame, "Profiles", 70, 22, function()
         if _G.DestrozaProfiles then DestrozaProfiles.Open("vendorcrafts") end
     end, "Account-wide settings profiles: a Default for every character, own choice per character, export and import. Recipes, Portfolio favorites and Writs data are not part of it.")
     prof:SetPoint("RIGHT", ver, "LEFT", -10, 0)

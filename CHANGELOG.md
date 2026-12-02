@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.23.1
+- Uniform style across the Destroza addons: buttons are 22 px (normal), 18 px (small) or 28 px (large) high - the 20, 24, 26 and 34 px ones moved to these sizes.
+
 ## v1.23.0
 - The "Vendor Crafts" tab is now "Profit Crafts" (the auction house button reads "Profit Crafts live").
 - Profit Crafts: three ways to sell, like on the Skill-Up tab - "Sell results to a vendor", "Disenchant results" (expected dust/essences at AH prices after the cut, from Naowh's tables) and "Sell results on the AH". Of the ticked ways the one that pays most counts; disenchanted rows show a purple DE before the profit, the tooltip lists each way.

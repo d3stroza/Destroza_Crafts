@@ -194,15 +194,15 @@ local function BuildWindow()
     win.next:SetPoint("RIGHT", win, "RIGHT", -10, 0)
     win.next:SetJustifyH("LEFT")
     win.next:SetWordWrap(true)
-    win.mark = W.Button(win, "Marker", 70, 20, function()
+    win.mark = W.Button(win, "Marker", 70, 22, function()
         local rr = R()
         if not (rr and rr.steps[rr.cur] and Marker(rr.steps[rr.cur])) then
             print(TAG .. "this step has no spot (accept the writ: its map pin gives the customer's spot).")
         end
     end, "Set the map marker on this step.")
-    win.back = W.Button(win, "Back", 50, 20, function() route.Skip(-1) end)
-    win.skip = W.Button(win, "Skip", 50, 20, function() route.Skip(1) end, "Skip this step.")
-    win.clear = W.Button(win, "Clear", 56, 20, function(self)
+    win.back = W.Button(win, "Back", 50, 22, function() route.Skip(-1) end)
+    win.skip = W.Button(win, "Skip", 50, 22, function() route.Skip(1) end, "Skip this step.")
+    win.clear = W.Button(win, "Clear", 56, 22, function(self)
         if not self.sure then self.sure = true; self.text:SetText("|cffff6060Sure?|r") return end
         self.sure = false; self.text:SetText("Clear")
         route.Clear()
@@ -797,13 +797,13 @@ local function BuildList(list)
     emptyText:SetText("Pick a goal, type a target and press Plan.")
 
     foot = {}
-    foot.start = W.Button(list, "Start route", 120, 26, function()
+    foot.start = W.Button(list, "Start route", 120, 28, function()
         local p = SelectedPlan()
         if not p then return end
         route.Start(db().goal == "favor" and "favor" or "rep", p)
     end, "Puts what the plan needs to buy on Naowh's Shopping List and opens the Writ Route window with a marker on the first step.")
     foot.start:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 0, 6)
-    foot.shop = W.Button(list, "Only shopping list", 140, 26, function()
+    foot.shop = W.Button(list, "Only shopping list", 140, 28, function()
         local p = SelectedPlan()
         if not p then return end
         if db().goal == "favor" then WR.ShopFavor(p) else WR.ShopRep(p) end

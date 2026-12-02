@@ -224,7 +224,7 @@ local function BuildPopup()
     close.text:SetText("x")
     close:SetScript("OnClick", function() pop:Hide() end)
 
-    pop.nearest = W.Button(pop, "Waypoint to nearest", 150, 20, function()
+    pop.nearest = W.Button(pop, "Waypoint to nearest", 150, 22, function()
         if pop.list and pop.list[1] then ns.Waypoint(pop.list[1]); pop:Hide() end
     end)
     pop.nearest:SetPoint("TOPLEFT", 10, -48)

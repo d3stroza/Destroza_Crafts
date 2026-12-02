@@ -600,7 +600,7 @@ local function BuildList(list)
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
     status:SetPoint("RIGHT", list, "RIGHT", -100, 0)
-    local refresh = W.Button(list, "Refresh", 76, 20, function() T.Refresh() end)
+    local refresh = W.Button(list, "Refresh", 76, 22, function() T.Refresh() end)
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -2)
 
     local headBar = CreateFrame("Frame", nil, list)

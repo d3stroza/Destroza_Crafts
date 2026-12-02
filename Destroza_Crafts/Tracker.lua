@@ -234,13 +234,13 @@ local function Build()
     frame.showDone = W.Check(frame, "Show finished steps", function() return db().trackerDone ~= false end,
         function(v) db().trackerDone = v and true or false; userScrolled = false; T.Paint() end,
         "Finished steps stay in the list, struck through. Off: the list starts at the step you are on.")
-    frame.open = W.Button(frame, "Open route", 86, 20, function()
+    frame.open = W.Button(frame, "Open route", 86, 22, function()
         ns.db.page = "skill"
         if not (ns.frame and ns.frame:IsShown()) then ns.Toggle() end
         if ns.frame and ns.frame.PaintTabs then ns.frame.PaintTabs() end
         ns.ShowPage()
     end, "The whole route in the main window.")
-    frame.refresh = W.Button(frame, "Refresh", 66, 20, function() T.Sync(true) end, "Plan the route again.")
+    frame.refresh = W.Button(frame, "Refresh", 66, 22, function() T.Sync(true) end, "Plan the route again.")
 
     frame:SetScript("OnShow", function() userScrolled = false; T.Sync(true) end)
     frame:Hide()

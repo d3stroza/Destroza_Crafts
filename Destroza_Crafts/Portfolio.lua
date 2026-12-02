@@ -1171,7 +1171,7 @@ local function BuildList()
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
     status:SetPoint("RIGHT", list, "RIGHT", -100, 0)
-    local refresh = W.Button(list, "Refresh", 76, 20, function()
+    local refresh = W.Button(list, "Refresh", 76, 22, function()
         invT, modelSig = nil, nil
         wipe(catCache)
         P.Snapshot(true)
