@@ -859,7 +859,7 @@ local PROF_ICONS = {
 }
 ns.PROF_ICONS = PROF_ICONS
 
-local function BuildSidebar(side)
+local function BuildSidebar(side, area)
     local y = -4
     local function Place(w, h)
         w:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
@@ -960,6 +960,7 @@ local function BuildSidebar(side)
     y = y - 26
     local adv = {}
     local advStart = #widgets + 1
+    local yFold = y
     local function AdvHead(text)
         y = y - 4
         local h = W.Section(side, text)
@@ -1015,6 +1016,7 @@ local function BuildSidebar(side)
         W.CHECK_ROW)
     ns.top3Check = widgets[#widgets]
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
+    local yFull = y
 
     local DEF = { minProfit = 0, minROI = 0, scanWarnHours = 24, addToQueue = true,
         bagSpaceLimit = true }
@@ -1027,7 +1029,8 @@ local function BuildSidebar(side)
         advBtn.text:SetText("ADVANCED" .. (n > 0 and ("  |cff%02x%02x%02x%d changed|r"):format(r * 255, g * 255, b * 255, n) or ""))
         advBtn.arrow:SetText(open and "-" or "+")
         advBtn.arrow:SetTextColor(r, g, b, 1)
-        if ns.FitWindow then ns.FitWindow() end
+        -- the sidebar scrolls (mouse wheel) when it doesn't fit the window
+        if area then area:SetContentHeight((open and -yFull or -yFold) + 8) end
     end
     ns.advLast = adv[#adv]
     advBtn:SetScript("OnClick", function() ns.db.vcAdvanced = not ns.db.vcAdvanced; PaintAdv() end)
@@ -2044,7 +2047,9 @@ local function Build()
     local side = CreateFrame("Frame", nil, vendorPage)
     side:SetWidth(SIDEBAR_W)
     W.Skin(side, 0.25, 0.06, 0, 0, 0)
-    BuildSidebar(side)
+    local area = W.ScrollArea(side)
+    area.content:SetWidth(SIDEBAR_W)
+    BuildSidebar(area.content, area)
 
     local list = CreateFrame("Frame", nil, vendorPage)
     BuildList(list)
@@ -2081,13 +2086,7 @@ function ns.FitWindow()
         Pin(function() frame:SetWidth(wantW) end)
     end
     C_Timer.After(0, function()
-        local want = WIN_H
-        local last = ns.advLast
-        local vendor = frame.vendorPage and frame.vendorPage:IsShown()
-        if vendor and ns.db.vcAdvanced and last and last:IsVisible() and last:GetBottom() and frame:GetBottom() then
-            local need = (frame:GetBottom() + 14) - last:GetBottom()
-            want = math.max(WIN_H, math.ceil(frame:GetHeight() + need))
-        end
+        local want = WIN_H      -- the sidebars scroll instead of the window growing
         if math.abs(frame:GetHeight() - want) < 1 then return end
         Pin(function() frame:SetHeight(want) end)
     end)

@@ -446,7 +446,7 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
     s:SetMinMaxValues(minV, maxV)
     s:SetValueStep(step)
     s:SetObeyStepOnDrag(true)
-    s:EnableMouseWheel(true)
+    s:EnableMouseWheel(false)   -- the wheel scrolls the sidebar, never changes a value
 
     local track = s:CreateTexture(nil, "BACKGROUND")
     track:SetColorTexture(1, 1, 1, 0.16)
@@ -555,7 +555,7 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip, icon, edi
     -- inactive: the slider and the number ignore the mouse, the holder shows why
     function holder:OnActiveChanged(on)
         s:EnableMouse(on)
-        s:EnableMouseWheel(on)
+        s:EnableMouseWheel(false)
         box:EnableMouse(on)
         if not on and box:HasFocus() then box:ClearFocus() end
         self:EnableMouse(not on)
@@ -625,7 +625,7 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     track:SetPoint("BOTTOMRIGHT", -4, 6)
     track:SetHeight(14)
     track:EnableMouse(true)
-    track:EnableMouseWheel(true)
+    track:EnableMouseWheel(false)  -- the wheel scrolls the sidebar
     local bar = track:CreateTexture(nil, "BACKGROUND")
     bar:SetColorTexture(1, 1, 1, 0.16)
     bar:SetPoint("LEFT")
@@ -776,7 +776,7 @@ function W.RangeSlider(parent, label, minV, maxV, get, set, tip, opts)
     function holder:OnActiveChanged(on)
         self:EnableMouse(not on)
         track:EnableMouse(on)
-        track:EnableMouseWheel(on)
+        track:EnableMouseWheel(false)
         fromBox:EnableMouse(on)
         toBox:EnableMouse(on)
         if not on then fromBox:ClearFocus(); toBox:ClearFocus() end

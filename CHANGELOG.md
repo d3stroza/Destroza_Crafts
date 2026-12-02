@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.24.1
+- Profit Crafts: the sidebar scrolls with the mouse wheel (thin EllesmereUI-style bar) when it doesn't fit, instead of the window growing past the screen with Advanced open. The mouse wheel over a slider now scrolls the sidebar instead of changing the value (on every tab).
+
 ## v1.24.0
 - Profit Crafts: the list is worked out only when you ask for it - Refresh, Check live, the auction house button, right-click on the minimap button or a changed setting. Opening the window, a finished AH scan, bag changes and skill points no longer recalculate by themselves; instead the Refresh button glows in the accent colour when new data is in (checked every 2 seconds while the window is open, inputs only). Before the first calculation the list says to press Refresh.
 
