@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Materials drawer for the Skill-Up tab:
+-- Destroza Crafts - Materials drawer for the Skill-Up tab:
 -- everything the route needs, minus what you have, the recipes to buy, and a
 -- button that puts it all on Naowh's Shopping List (in route order, as far as
 -- your bags allow).
@@ -259,7 +259,7 @@ function M.AddAll()
     -- what you buy for is the route you follow: lock it
     if lastStep and ns.SU.LockRoute and not ns.SU.Plan(ns.SU.profID) and ns.SU.LockRoute() then
         print(tag .. "route locked - it stays as it is until you finish it or switch off Lock route.")
-        if ns.SU.Refresh then ns.SU.Refresh() end
+        if ns.SU.Replan then ns.SU.Replan() end
     end
 end
 
@@ -446,7 +446,7 @@ function M.Build(page, main, height)
         local ok, res = ns.SU.CheckAH(function(n)
             check.text:SetText("Check AH")
             print("|cffffd200" .. ns.NAME .. ":|r " .. ("read the AH listings of %d reagents - the route now prices the amounts it needs."):format(n))
-            if ns.SU.Refresh then ns.SU.Refresh() end
+            if ns.SU.Replan then ns.SU.Replan() end
         end)
         if ok then check.text:SetText("Reading ...") else print("|cffffd200" .. ns.NAME .. ":|r " .. res) end
     end, "At the open auction house: reads every listing of the reagents the route buys there. The route then prices what you really need (big amounts climb up the listings) and marks reagents with too few listed. Kept 6 hours. Without it, the cheapest listing counts for every unit (marked with ?).")

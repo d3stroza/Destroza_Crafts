@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Skill-Up Tracker: a small window for while you
+-- Destroza Crafts - Skill-Up Tracker: a small window for while you
 -- craft. It lists the steps of the Skill-Up route in order - icon, name, how
 -- many crafts, the skill range - with an arrow at the step you are on and a
 -- bar for how far you are in it. Steps you lack materials for are greyed out,

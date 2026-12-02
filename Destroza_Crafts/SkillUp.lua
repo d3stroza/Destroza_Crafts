@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Skill-Up Crafts tab: the cheapest route from your
+-- Destroza Crafts - Skill-Up Crafts tab: the cheapest route from your
 -- skill to a target, step by step, with what you spend and what you get back.
 --
 -- For every skill point the route takes the craft with the lowest
@@ -1535,7 +1535,23 @@ local function Paint()
     emptyText:SetShown(#display == 0)
 end
 
-local function Refresh()
+-- The route is planned only on "Plan Route" (and after deliberate route
+-- actions: picking an alternative, locking, Check AH, ...). Opening the tab,
+-- changing a setting or a skill point only repaint what is there - planning
+-- every recipe of a profession took seconds.
+local dirty = false
+local planBtn
+local function PaintPlanButton()
+    if not planBtn then return end
+    local r, g, b = W.Accent()
+    if dirty or not SU.route then
+        planBtn.text:SetTextColor(r, g, b, 1)
+    else
+        planBtn.text:SetTextColor(1, 1, 1, 1)
+    end
+end
+
+local function Refresh(force)
     if not page or not page:IsShown() then return end
     for _, w in ipairs(widgets) do if w.Update then w:Update() end end
     if not ns.NaowhReady() then
@@ -1544,6 +1560,22 @@ local function Refresh()
         Paint()
         return
     end
+    local prof = SU.Profession()
+    if force ~= true then
+        -- no planning here: keep the route of this profession, if there is one
+        if SU.route and SU.profID ~= prof then SU.route = nil end
+        if not SU.route then
+            SU.profID = prof
+            SU.from = SU.StartSkill(prof)
+            SU.to = math.max(SU.from, db().target)
+            emptyText:SetText("Press |cffffd200Plan Route|r (top right) to work out the cheapest route.")
+        end
+        Paint()
+        PaintPlanButton()
+        if ns.SUMaterials then ns.SUMaterials.Update() end
+        return
+    end
+    dirty = false
     local before = SU.live and #SU.DoneList(SU.Profession()) or 0
     local fromBefore = SU.from
     SU.Recalc()
@@ -1557,10 +1589,14 @@ local function Refresh()
         emptyText:SetText("No route found - try other options.")
     end
     Paint()
+    PaintPlanButton()
     if ns.SUMaterials then ns.SUMaterials.Update() end
     if ns.SUTracker then ns.SUTracker.Sync(false) end
 end
+-- deliberate route actions plan right away
+local function Replan() Refresh(true) end
 SU.Refresh = Refresh
+SU.Replan = Replan
 
 -- Compute the route without the window (the Tracker uses this too).
 function SU.Recalc()
@@ -1593,6 +1629,7 @@ end)
 
 local queued = false
 local function QueueRefresh()
+    dirty = true      -- a setting changed: the route waits for Plan Route
     if queued then return end
     queued = true
     C_Timer.After(0.15, function() queued = false; Refresh() end)
@@ -1635,7 +1672,7 @@ local function ShowAlternatives(step, anchor)
         altPop.reset = W.Button(altPop, "Back to automatic", 140, 20, function()
             SU.SetOverride(altPop.step, nil)
             altPop:Hide()
-            Refresh()
+            Replan()
         end)
         altPop.reset:SetPoint("TOPRIGHT", -30, -6)
         altPop.lines = {}
@@ -1665,7 +1702,7 @@ local function ShowAlternatives(step, anchor)
                 if not self.alt then return end
                 SU.SetOverride(altPop.step, self.alt.c.spell)
                 altPop:Hide()
-                Refresh()
+                Replan()
             end)
             altPop.lines[i] = b
         end
@@ -1936,10 +1973,10 @@ local function BuildSidebar(side, area)
         "Legacy talent: +4% skill-up chance per rank (rank 5 = x1.2, up to 100%).",
         SpellIcon(1225451, "Interface\\Icons\\INV_Misc_PocketWatch_01"), nil, W.EditRank(1))
     Slider("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
-        "Legacy talent: merchant reagents cost less. Same setting as on the Vendor Crafts tab.",
+        "Legacy talent: merchant reagents cost less. Same setting as on the Profit Crafts tab.",
         SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), true, W.EditRank(5))
     Slider("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
-        "Legacy talent: extra cooking results, so cooked food returns more when sold. Same setting as on the Vendor Crafts tab.",
+        "Legacy talent: extra cooking results, so cooked food returns more when sold. Same setting as on the Profit Crafts tab.",
         SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), true, W.EditRank(10))
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
     local yFull = y
@@ -1980,18 +2017,21 @@ end
 local function BuildList(list)
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
-    status:SetPoint("RIGHT", list, "RIGHT", -462, 0)
-    local refresh = W.Button(list, "Refresh", 76, 20, function() Refresh() end)
+    status:SetPoint("RIGHT", list, "RIGHT", -472, 0)
+    local refresh = W.Button(list, "Plan Route", 86, 20, function() Replan() end,
+        "Works out the cheapest route with the current settings, prices and skill. Opening the tab, changing a setting or gaining a skill point does not plan by itself (that took seconds); the button glows in your accent colour when the route is out of date.")
+    planBtn = refresh
+    refresh:HookScript("OnLeave", function() PaintPlanButton() end)
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -2)
     local reset = W.Button(list, "Reset my picks", 110, 20, function()
         SU.ResetOverrides()
-        Refresh()
+        Replan()
     end, "Forget the alternatives you picked for this profession.")
     reset:SetPoint("RIGHT", refresh, "LEFT", -6, 0)
     local lockBtn = W.LockCheck(list, "Lock route", function() return SU.Plan(SU.profID) and true or false end,
         function(v)
             if v then SU.LockRoute() else SU.UnlockRoute() end
-            Refresh()
+            Replan()
         end, "Keeps this route from start to end: same crafts, even when prices change or you are a point or two ahead. Your skill only moves you along it; if you fall short, the step shows the extra crafts. Adding everything to the Shopping List locks the route too. Switch off to unlock.")
     lockBtn:SetSize(128, 20)
     lockBtn:SetPoint("RIGHT", reset, "LEFT", -10, 0)

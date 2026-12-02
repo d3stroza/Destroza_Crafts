@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Sources: where to learn a recipe you don't have,
+-- Destroza Crafts - Sources: where to learn a recipe you don't have,
 -- and waypoints to its vendors or trainers (Naowh's recipe data).
 local _, ns = ...
 local W = ns.W

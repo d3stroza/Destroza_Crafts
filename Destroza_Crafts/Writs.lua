@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Writs: the planner behind the Writs tab.
+-- Destroza Crafts - Writs: the planner behind the Writs tab.
 --
 -- Two goals on one page:
 --   Reputation  (Durotar Supply and Logistics / Azeroth Commerce Authority) from

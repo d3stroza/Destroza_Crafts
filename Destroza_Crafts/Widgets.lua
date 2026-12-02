@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Widgets in the EllesmereUI look:
+-- Destroza Crafts - Widgets in the EllesmereUI look:
 -- dark warm panel, 1px faint white borders, accent colour from EllesmereUI,
 -- EllesmereUI's font, flat checkboxes and sliders.
 local _, ns = ...

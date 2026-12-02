@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - the Writs tab (reputation and Merchant's Favor on one
+-- Destroza Crafts - the Writs tab (reputation and Merchant's Favor on one
 -- page) and the Writ Route window: the steps of a plan, with a map marker set on
 -- the next step whenever one is done.
 local _, ns = ...

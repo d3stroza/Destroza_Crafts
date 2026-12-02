@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - the window: settings on the left, the craft list on the right.
+-- Destroza Crafts - the window: settings on the left, the craft list on the right.
 local _, ns = ...
 local W = ns.W
 
@@ -347,7 +347,7 @@ local function Paint()
             if not have or have < row.skill then c.skill:SetTextColor(1, 0.35, 0.35) else c.skill:SetTextColor(1, 1, 1) end
             local tint = row.isLive and "66ccff" or nil   -- live numbers in blue
             local mark = Suspect(row) and SUSPECT_MARK or (row.isLive and LIVE_MARK or "")
-            local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or ""
+            local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or (row.saleFrom == "disenchant" and "|cffb57edcDE|r " or "")
             c.profit:SetText(row.missing and "|cffff5050?|r" or row.profit and (mark .. ahTag .. ns.Money(row.profit, true, tint)) or "|cff777777-|r")
             if row.bagProfit then
                 c.bags:SetText(mark .. ("|cffbbbbbb%dx|r "):format(row.bagCrafts or 0) .. ns.Money(math.floor(row.bagProfit + 0.5), nil, tint))
@@ -582,8 +582,13 @@ local function RowTooltip(line)
     if row.bonus > 0 then mult = mult .. (" |cffbbbbbb+%d%% Master Chef|r"):format(ns.db.cookExtra) end
     local isAH = row.saleFrom == "ah"
     if row.vendorSale then
-        local v = isAH and 0.6 or 1
+        local v = row.saleFrom == "vendor" and 1 or 0.6
         GameTooltip:AddDoubleLine("Vendor sale" .. mult, ns.Money(row.vendorSale), v, v, v, v, v, v)
+    end
+    if row.deSale then
+        local v = row.saleFrom == "disenchant" and 1 or 0.6
+        GameTooltip:AddDoubleLine("Disenchanted" .. (row.vendorSale and "" or mult) .. " |cffbbbbbb(expected dust/essences, AH prices after cut)|r",
+            ns.Money(row.deSale), v, v, v, v, v, v)
     end
     if row.ahSale then
         local v = isAH and 1 or 0.6
@@ -636,7 +641,7 @@ local function RowTooltip(line)
     GameTooltip:Show()
 end
 
--- Cooking: minus the Iron Oven safety net (Vendor Crafts > Advanced), so
+-- Cooking: minus the Iron Oven safety net (Profit Crafts > Advanced), so
 -- there is time to place the oven and start - as Queue Iron Oven 15 min does.
 local function Safety(row)
     if row.prof and row.prof.id == 185 then return ns.db.ovenBuffer or 10 end
@@ -895,7 +900,9 @@ local function BuildSidebar(side)
     Check("Buy reagents on the AH", "useAH", "Off: only merchant prices count; reagents without one show as unpriced.")
         :SetActiveWhen(function() return not ns.db.vendorOnly end,
             "Inactive: Merchant reagents only is on, so no reagent comes from the AH.")
-    Check("Sell results on the AH", "sellAH", "Also compare the result's auction price (after the 5% cut) with its vendor price and count whichever pays more. Rows sold on the AH show an orange AH before the profit.")
+    Check("Sell results to a vendor", "sellVendor", "Count the result's vendor price.")
+    Check("Disenchant results", "sellDE", "Count what disenchanting the result gives (expected dust/essences at AH prices after the 5% cut, from Naowh's tables; needs an enchanter). Rows that pay most disenchanted show a purple DE before the profit.")
+    Check("Sell results on the AH", "sellAH", "Count the result's auction price (after the 5% cut). Of all ticked ways the one that pays most counts. Rows sold on the AH show an orange AH before the profit.")
     ns.sellAHCheck = widgets[#widgets]
     Check("Hide unprofitable crafts", "hideLoss", "Hide crafts whose sale pays less than the reagents cost.")
     Check("Hide crafts without a price", "hideUnpriced", "A reagent with no merchant price and no auction price, or a result whose vendor price has not loaded.")
@@ -1145,7 +1152,7 @@ function ns.LiveClick()
 end
 
 -------------------------------------------------------------------------------
--- At the auction house: a "Vendor Crafts live" button under Naowh's Scan
+-- At the auction house: a "Profit Crafts live" button under Naowh's Scan
 -- Prices and the current best deal under it, with Queue (left: bags full,
 -- right: choose the amount) - the window is not needed for it.
 -------------------------------------------------------------------------------
@@ -1201,14 +1208,14 @@ local function BuildAH()
     p:SetFrameStrata("HIGH")
     W.Skin(p, 0.92, 0.12)
     p:SetPoint("TOPLEFT", ns.ahSwitch or ah, "BOTTOMLEFT", 0, ns.ahSwitch and -2 or -36)
-    local btn = W.Button(p, "Vendor Crafts live", 160, 24, function() ns.LiveClick() end)
-    btn.idleText = "Vendor Crafts live"
+    local btn = W.Button(p, "Profit Crafts live", 160, 24, function() ns.LiveClick() end)
+    btn.idleText = "Profit Crafts live"
     btn:SetPoint("TOPLEFT", 6, -6)
     ns.AddLiveButton(btn)
     btn:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Vendor Crafts live", 1, 1, 1)
-        GameTooltip:AddLine("Same as Check live in the Vendor Crafts window, with its filters: reads the real listings for the 10 most promising recipes and shows the best deal below.", 0.85, 0.85, 0.85, true)
+        GameTooltip:AddLine("Profit Crafts live", 1, 1, 1)
+        GameTooltip:AddLine("Same as Check live on the Profit Crafts tab, with its filters: reads the real listings for the 10 most promising recipes and shows the best deal below.", 0.85, 0.85, 0.85, true)
         GameTooltip:AddLine("Is Naowh's AH scan older than 30 minutes, it runs that scan first.", 0.85, 0.85, 0.85, true)
         GameTooltip:Show()
     end)
@@ -1218,7 +1225,7 @@ local function BuildAH()
     p.mode = W.Segment(p, {
         { text = ("%d min"):format(ns.db.planMinutes or 15), get = function() return ns.db.ahMode ~= "full" end,
           set = function() ns.db.ahMode = "time"; ns.PaintAHPick() end,
-          tip = "Rank and show the crafts by what they make in your planned crafting time (Vendor Crafts > Crafting time), as many as fit in your bags." },
+          tip = "Rank and show the crafts by what they make in your planned crafting time (Profit Crafts > Crafting time), as many as fit in your bags." },
         { text = "Bags full", get = function() return ns.db.ahMode == "full" end,
           set = function() ns.db.ahMode = "full"; ns.PaintAHPick() end,
           tip = "Rank and show the crafts by what a bag full of crafts makes (full reagent stacks, or what the AH supply allows)." },
@@ -1291,7 +1298,7 @@ local function BuildAH()
             W.OpenMenu(row.name or "Queue", {
                 { text = ("%d min crafting (%d crafts)"):format(ns.db.planMinutes or 15, nTime), disabled = nTime < 1,
                   func = function() Add(row, nTime, true) end,
-                  tip = "As many crafts as your planned crafting time allows (Vendor Crafts > Crafting time), at most what fits in your bags. Cooking: minus the Iron Oven safety net (Vendor Crafts > Advanced)." },
+                  tip = "As many crafts as your planned crafting time allows (Profit Crafts > Crafting time), at most what fits in your bags. Cooking: minus the Iron Oven safety net (Profit Crafts > Advanced)." },
                 { text = ("Bags full (%d crafts)"):format(nFull), disabled = nFull < 1,
                   func = function() Add(row, nFull, "full") end,
                   tip = "As many as fit in your bags, rounded down to full reagent stacks." },
@@ -1917,7 +1924,7 @@ local function Build()
     title:SetPoint("LEFT", toggle, "RIGHT", 10, 0)
     title:SetText(("|cff%02x%02x%02xDestroza|r Crafts"):format(r * 255, g * 255, b * 255))
 
-    -- Tabs: Vendor Crafts | Skill-Up Crafts
+    -- Tabs: Profit Crafts | Skill-Up Crafts
     local tabs = {}
     local function PaintTabs()
         local ar, ag, ab = W.Accent()
@@ -1947,7 +1954,7 @@ local function Build()
         end)
         tabs[key] = t
     end
-    Tab("vendor", "Vendor Crafts", 250)
+    Tab("vendor", "Profit Crafts", 250)
     Tab("skill", "Skill-Up Crafts", 380)
     Tab("transmute", "Transmutes", 510)
     Tab("broker", "Portfolio", 640)
@@ -2016,7 +2023,7 @@ local function Build()
 end
 
 -- Show the tab ns.db.page names.
--- With Advanced open on the Vendor Crafts page the sidebar runs past the
+-- With Advanced open on the Profit Crafts page the sidebar runs past the
 -- window: the window grows downwards (its top stays put) until it fits, and
 -- goes back to its normal height otherwise.
 -- The right edge and the top stay put: the settings open to the left, Advanced

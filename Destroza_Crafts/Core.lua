@@ -1,7 +1,7 @@
--- Destroza Vendor Crafts - Core: saved settings, professions, money text.
+-- Destroza Crafts - Core: saved settings, professions, money text.
 local ADDON, ns = ...
 
-ns.NAME = "Destroza Vendor Crafts"
+ns.NAME = "Destroza Crafts"
 
 -- Profession skill lines as Naowh's RecipeData keys them (Fishing has no crafts).
 ns.PROFESSIONS = {
@@ -30,6 +30,8 @@ local DEFAULTS = {
     hideLoss = true,         -- hide crafts that lose money
     hideUnpriced = true,     -- hide crafts with a reagent that has no price
     useAH = true,            -- reagents may come from the auction house
+    sellVendor = true,       -- Profit Crafts: results may go to a vendor
+    sellDE = false,          -- Profit Crafts: results may be disenchanted (dust/essences at AH prices)
     sellAH = false,          -- results may be sold on the auction house (after the 5% cut) when that pays more
     sellMinListed = 1,       -- the result's AH price counts only with this many listings
     minProfit = 0,           -- copper
@@ -41,7 +43,7 @@ local DEFAULTS = {
     ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
     ahTop3On = false,        -- Top 3 crafts panel at the auction house (account-wide, off by default)
     ahMode = "time",         -- the panel ranks by "time" (planned crafting time) or "full" (bags full)
-    ignoredRecipes = {},     -- Vendor Crafts: [spell] = true, hidden (right-click > Ignore)
+    ignoredRecipes = {},     -- Profit Crafts: [spell] = true, hidden (right-click > Ignore)
     showIgnoredRecipes = false,
     stirringRod = false,     -- Cookie's Stirring Rod (wand: cooking 25% faster), only for wand classes
     vendorDiscount = 10,
@@ -381,7 +383,7 @@ f:SetScript("OnEvent", function(_, event, name)
         DestrozaProfiles.Init({
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "favoritesFirst", "skillOnly", "vendorOnly",
-                "hideLoss", "hideUnpriced", "useAH", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
+                "hideLoss", "hideUnpriced", "useAH", "sellVendor", "sellDE", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
                 "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",

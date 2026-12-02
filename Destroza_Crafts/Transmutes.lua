@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Transmutes tab: every cooldown craft (Alchemy
+-- Destroza Crafts - Transmutes tab: every cooldown craft (Alchemy
 -- transmutes, Tailoring Mooncloth, the Leatherworking Salt Shaker), the ones
 -- your characters know and the ones they could still learn, ranked by profit.
 --   profit = what the result sells for (AH minus 5% cut, or the vendor if that
@@ -285,7 +285,7 @@ function T.Compute()
 end
 
 -------------------------------------------------------------------------------
--- Buy the materials: the same clicks as on the Vendor Crafts tab
+-- Buy the materials: the same clicks as on the Profit Crafts tab
 -- (left-click = "Crafts per click", right-click = max; Craft Queue or Shopping
 -- List as set there, bag space respected).
 -------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ local function Shop(row, button)
     local queue = ns.db.addToQueue and not e.salt
     if queue and not ns.Known(e.spell) then
         print(TAG .. "this character doesn't know " .. EntryName(e) .. " - it can't go into the Craft Queue. "
-            .. "Untick \"Add to Craft Queue\" on the Vendor Crafts tab to buy only the materials.")
+            .. "Untick \"Add to Craft Queue\" on the Profit Crafts tab to buy only the materials.")
         return
     end
     if e.salt then
@@ -356,7 +356,7 @@ local COLS = {
     { key = "who",    head = "Characters", w = 210, align = "LEFT" },
 }
 local COL_TIPS = {
-    cost = "What the reagents cost (merchant or AH, same prices as the Vendor Crafts tab).",
+    cost = "What the reagents cost (merchant or AH, same prices as the Profit Crafts tab).",
     back = "What the result brings: AH price minus 5% cut, or the vendor if that pays more (option).",
     profit = "Per craft. Red: a loss.",
     cd = "Cooldown of the craft. Crafts in one group share it (all Alchemy transmutes share one).",
@@ -541,7 +541,7 @@ local function RowTooltip(line)
         GameTooltip:AddDoubleLine(ns.ClassColored(c.ch.name, c.ch.class), txt)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Left-click: materials for \"Crafts per left-click\" (Craft Queue or Shopping List, as on the Vendor Crafts tab)", 0.6, 0.8, 1, true)
+    GameTooltip:AddLine("Left-click: materials for \"Crafts per left-click\" (Craft Queue or Shopping List, as on the Profit Crafts tab)", 0.6, 0.8, 1, true)
     GameTooltip:AddLine("Right-click: menu (one craft / bags full, ignore, link)", 0.6, 0.8, 1, true)
     GameTooltip:Show()
 end
@@ -591,7 +591,7 @@ local function BuildSidebar(side)
     help:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     help:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     help:SetJustifyH("LEFT")
-    help:SetText("Reagent prices follow the Vendor Crafts settings (AH reagents, Bartering).\n\n"
+    help:SetText("Reagent prices follow the Profit Crafts settings (AH reagents, Bartering).\n\n"
         .. "Cooldowns are read on each character when you log in or craft. Until a cooldown is seen "
         .. "in game, its length is a guess (marked ?).")
 end
@@ -725,7 +725,7 @@ local function BuildList(list)
                 GameTooltip:Hide()
                 W.OpenMenu(EntryName(e), {
                     { text = ("Materials for %d craft%s"):format(ns.db.craftsPerClick or 1, (ns.db.craftsPerClick or 1) == 1 and "" or "s"),
-                      func = function() Shop(row, "LeftButton") end, tip = "Same as a left-click: \"Crafts per left-click\" from the Vendor Crafts tab." },
+                      func = function() Shop(row, "LeftButton") end, tip = "Same as a left-click: \"Crafts per left-click\" from the Profit Crafts tab." },
                     { text = e.group and "Materials for one craft (cooldown)" or "Materials for bags full",
                       func = function() Shop(row, "RightButton") end,
                       tip = e.group and "It has a cooldown: one craft at a time." or "As many crafts as fit in your bags." },

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.23.0
+- The "Vendor Crafts" tab is now "Profit Crafts" (the auction house button reads "Profit Crafts live").
+- Profit Crafts: three ways to sell, like on the Skill-Up tab - "Sell results to a vendor", "Disenchant results" (expected dust/essences at AH prices after the cut, from Naowh's tables) and "Sell results on the AH". Of the ticked ways the one that pays most counts; disenchanted rows show a purple DE before the profit, the tooltip lists each way.
+- Skill-Up: the route is planned only with the new "Plan Route" button (was "Refresh"), or after deliberate route actions (picking an alternative, Reset my picks, Lock route, Check AH, buying for the route). Opening the tab, switching profession, changing a setting or a skill point no longer plan by themselves - that took seconds. The button glows in the accent colour while the route is out of date.
+
 ## v1.22.2
 - Skill-Up: switching on "Auction House" could make the route dearer. Crafts were picked as if the AH took every result, but the totals only sell "AH: max share of listings" there and the rest via vendor/disenchant. The route is now also planned with what each AH craft really brings in and with the fallback value alone, and the cheapest one is kept, so the AH never makes a route worse.
 - Skill-Up: the sidebar scrolls (mouse wheel, thin EllesmereUI-style bar) when Advanced doesn't fit the window, so the Legacy talents at the bottom are no longer cut off.

@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Calc: every recipe, priced.
+-- Destroza Crafts - Calc: every recipe, priced.
 --   cost   = each reagent at the cheaper of merchant price and Naowh's auction price
 --   sale   = the result's vendor sell price x how many one craft makes, or
 --            (Sell results on the AH) its auction price after the 5% cut when
@@ -111,6 +111,7 @@ end
 -- Reagent prices, looked up once per recalculation (a reagent like Linen
 -- Cloth sits in dozens of recipes).
 local priceMemo = {}
+local deMemo = {}   -- disenchant value per single result, per list build
 -- Naowh's median auction price per item (its scan), read once per recalculation:
 -- a cheapest price far below it is a few cheap listings, not the real price.
 local medians
@@ -252,15 +253,24 @@ local function Build(prof, r, reagents, db)
     -- average a craft yields made + chance (the expected value).
     row.bonus = (prof.id == 185 and db.cookExtra > 0) and (db.cookExtra / 100) or 0
     row.yield = made + row.bonus
-    row.vendorSale = sell and math.floor(sell * row.yield + 0.5) or nil
+    -- The ways to sell that are ticked: vendor, disenchant, AH - the best counts.
+    row.vendorSale = (db.sellVendor ~= false) and sell and math.floor(sell * row.yield + 0.5) or nil
     row.sale, row.saleFrom = row.vendorSale, row.vendorSale and "vendor" or nil
+    if db.sellDE and r.item then
+        local each = deMemo[r.item]
+        if each == nil then each = ns.DisenchantValue(r.item, 1) or false; deMemo[r.item] = each end
+        if each and each > 0 then
+            row.deSale = math.floor(each * row.yield + 0.5)
+            if not row.sale or row.deSale > row.sale then row.sale, row.saleFrom = row.deSale, "disenchant" end
+        end
+    end
     -- Sell results on the AH: the auction price after the 5% cut, when it
     -- pays more than the vendor.
     local ahEach, ahListed = AHSellPrice(r.item, db)
     row.ahEach, row.ahListed = ahEach, ahListed
     if ahEach then
         row.ahSale = math.floor(ahEach * (1 - AH_CUT) * row.yield + 0.5)
-        if not row.vendorSale or row.ahSale > row.vendorSale then
+        if not row.sale or row.ahSale > row.sale then
             row.sale, row.saleFrom = row.ahSale, "ah"
         end
     end
@@ -465,6 +475,7 @@ function ns.Recalc()
     local db, nf = ns.db, ns.Naowh()
     wipe(ns.results)
     wipe(priceMemo)
+    wipe(deMemo)
     medians = nf and nf.AuctionMedianList and nf.AuctionMedianList() or nil
     local st = ns.stats
     st.scanned, st.unpriced = 0, 0
@@ -648,7 +659,7 @@ ns.MAX_CRAFTS = 999 -- Naowh's Craft Queue takes at most this many of one craft
 -- How many of `wanted` crafts fit in the free bag slots (binary search).
 ns.KEEP_FREE = 1 -- always leave this many bag slots empty, as a buffer
 
--- Results are remembered until your bags change (the Vendor Crafts list, its
+-- Results are remembered until your bags change (the Profit Crafts list, its
 -- top pick, the auction house panel and the profession window all ask for
 -- the same rows - each is worked out only once).
 local fitCache, fitGen, cacheGen = {}, 0, -1

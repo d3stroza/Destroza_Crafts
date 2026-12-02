@@ -1,4 +1,4 @@
--- Destroza Vendor Crafts - Minimap button
+-- Destroza Crafts - Minimap button
 -- Left-click: open the list. Right-click: recalculate. Drag: move it.
 -- Uses LibDBIcon when another addon (Naowh Forever) has loaded it, so the
 -- EllesmereUI Minimap can collect it like other addon buttons; otherwise a
@@ -11,7 +11,7 @@ local ICON = "Interface\\AddOns\\Destroza_Crafts\\media\\icon"
 local function OnClick(_, button)
     if button == "RightButton" and IsShiftKeyDown() then
         ns.db.debug = not ns.db.debug
-        print("|cffffd200Destroza Vendor Crafts:|r debug log " .. (ns.db.debug and "on" or "off"))
+        print("|cffffd200Destroza Crafts:|r debug log " .. (ns.db.debug and "on" or "off"))
     elseif button == "LeftButton" and IsAltKeyDown() then
         if ns.WritRoute then ns.WritRoute.Toggle() end
     elseif button == "LeftButton" and IsControlKeyDown() then
@@ -24,7 +24,7 @@ local function OnClick(_, button)
 end
 
 local function OnTooltip(tt)
-    tt:AddLine("Destroza Vendor Crafts", 1, 1, 1)
+    tt:AddLine("Destroza Crafts", 1, 1, 1)
     tt:AddLine("Profitable crafts to sell to a vendor", 0.8, 0.8, 0.8)
     tt:AddLine(" ")
     tt:AddLine("|cffffd200Left-click:|r Open / close", 0.9, 0.9, 0.9)
@@ -48,7 +48,7 @@ local function TryLibDBIcon()
     if not (LDB and DBI) then return false end
     local obj = LDB:NewDataObject(NAME, {
         type = "launcher",
-        text = "Destroza Vendor Crafts",
+        text = "Destroza Crafts",
         icon = ICON,
         OnClick = OnClick,
         OnTooltipShow = OnTooltip,
