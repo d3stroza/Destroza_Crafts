@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.28.0
+- New **Profiles** tab instead of the Profiles button in the title bar.
+- Shared Destroza Profiles (v2): the profile panel can sit inside a tab; the stand-alone window with every Destroza addon stays (QoL > Character Setup > Destroza Profiles).
+
 ## v1.27.0
 - Portfolio: the stock of all characters (bags and bank) now comes from Syndicator, Baganator's data addon. Without it EllesmereUI Bags' offline inventory as before, else only the character you are on. Each character shows up once it has logged in with Syndicator (bank: once the bank was opened).
 

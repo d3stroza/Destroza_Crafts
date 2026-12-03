@@ -2016,6 +2016,7 @@ local function Build()
     Tab("transmute", "Transmutes", 510)
     Tab("broker", "Portfolio", 640)
     Tab("writs", "Writs", 770)
+    Tab("profiles", "Profiles", 900)
     frame.PaintTabs = PaintTabs
 
     local close = CreateFrame("Button", nil, frame)
@@ -2034,10 +2035,6 @@ local function Build()
     ver:SetJustifyH("RIGHT")
     ver:SetText("v" .. (((C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata)("Destroza_Crafts", "Version") or "?"))
 
-    local prof = W.Button(frame, "Profiles", 70, 22, function()
-        if _G.DestrozaProfiles then DestrozaProfiles.Open("vendorcrafts") end
-    end, "Account-wide settings profiles: a Default for every character, own choice per character, export and import. Recipes, Portfolio favorites and Writs data are not part of it.")
-    prof:SetPoint("RIGHT", ver, "LEFT", -10, 0)
 
     local line = frame:CreateTexture(nil, "BORDER")
     line:SetColorTexture(1, 1, 1, 0.08)
@@ -2061,6 +2058,13 @@ local function Build()
     frame.brokerPage = ns.BuildBrokerPage(CreateFrame("Frame", nil, frame), WIN_H - 38)
     frame.brokerPage:GetParent():SetPoint("TOPLEFT", 0, -38)
     frame.brokerPage:GetParent():SetPoint("BOTTOMRIGHT", 0, 0)
+    -- Profiles tab: the account-wide settings profiles (recipes, Portfolio
+    -- favorites and Writs data are not part of them)
+    frame.profilesPage = CreateFrame("Frame", nil, frame)
+    frame.profilesPage:SetPoint("TOPLEFT", 0, -38)
+    frame.profilesPage:SetPoint("BOTTOMRIGHT", 0, 0)
+    frame.profilesPage:Hide()
+    if _G.DestrozaProfiles and DestrozaProfiles.Embed then DestrozaProfiles.Embed(frame.profilesPage, "vendorcrafts") end
 
     local side = CreateFrame("Frame", nil, vendorPage)
     side:SetWidth(SIDEBAR_W)
@@ -2116,13 +2120,17 @@ function ns.ShowPage()
     local broker = ns.db.page == "broker"
     local tm = ns.db.page == "transmute"
     local wr = ns.db.page == "writs"
+    local prof = ns.db.page == "profiles"
     ns.HideSources()
-    frame.vendorPage:SetShown(not skill and not broker and not tm and not wr)
+    frame.vendorPage:SetShown(not skill and not broker and not tm and not wr and not prof)
+    frame.profilesPage:SetShown(prof)
     frame.writsPage:GetParent():SetShown(wr)
     frame.tmPage:GetParent():SetShown(tm)
     frame.skillPage:GetParent():SetShown(skill)
     frame.brokerPage:GetParent():SetShown(broker)
-    if wr then
+    if prof then
+        -- nothing to calculate
+    elseif wr then
         if ns.Writs then ns.Writs.Refresh() end
     elseif tm then
         if ns.Transmutes then ns.Transmutes.Refresh() end

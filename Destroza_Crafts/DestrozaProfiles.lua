@@ -11,7 +11,7 @@
 --   default = name every character uses unless it has its own choice
 --   char    = { ["Name - Realm"] = name }  own choice of a character
 --   loaded  = the profile the live settings belong to right now
-local MINOR = 1
+local MINOR = 2
 local lib = _G.DestrozaProfiles
 if lib and (lib.minor or 0) >= MINOR then return end
 lib = lib or {}
@@ -357,11 +357,13 @@ lib.saver:SetScript("OnEvent", function()
 end)
 
 -------------------------------------------------------------------------------
--- Window (EllesmereUI look): addons on the left, profiles on the right
+-- Profiles panel (EllesmereUI look). Two ways to show it:
+--   lib.Embed(parent, id)  the panel of one addon, filling `parent` - the
+--                          "Profiles" tab of each Destroza addon
+--   lib.Open(id)           a small window with every Destroza addon on the left
 -------------------------------------------------------------------------------
 local WHITE8 = "Interface\\Buttons\\WHITE8X8"
 local BG = { 0.069, 0.058, 0.047 }
-local win
 
 local function Accent()
     local g = _G.EllesmereUI and _G.EllesmereUI.ELLESMERE_GREEN
@@ -444,12 +446,13 @@ local function Version(addon)
     return addon and get and get(addon, "Version") or "?"
 end
 
-local ROWS, ROW_H = 9, 22
-local Refresh
+local ROW_H = 22
+local panels = {}
+local RefreshPanel
 
-local function Ask(o)
+local function Ask(P, o)
     -- o = { title, text, value, multi, readOnly, okText, onOk(value) }
-    local d = win.dialog
+    local d = P.dialog
     d.title:SetText(o.title)
     d.info:SetText(o.text or "")
     d.single:SetShown(not o.multi)
@@ -466,78 +469,65 @@ local function Ask(o)
     box:HighlightText()
 end
 
-local function Msg(text) win.status:SetText(text or "") end
+local function Msg(P, text) P.status:SetText(text or "") end
 
-local function Build()
-    win = CreateFrame("Frame", "DestrozaProfilesFrame", UIParent)
-    win:SetSize(600, 400)
-    win:SetPoint("CENTER")
-    win:SetFrameStrata("HIGH")
-    win:SetToplevel(true)
-    win:SetClampedToScreen(true)
-    win:EnableMouse(true)
-    win:SetMovable(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    Skin(win, 0.96, 0.08)
-    tinsert(UISpecialFrames, "DestrozaProfilesFrame")
+-- The panel: profile list + buttons for P.id, inside `parent`.
+-- fixedId = nil: an addon list on the left picks the addon.
+local function BuildPanel(parent, fixedId)
+    local P = { id = fixedId, fixed = fixedId ~= nil, offset = 0 }
+    local root = CreateFrame("Frame", nil, parent)
+    root:SetAllPoints()
+    P.frame = root
 
-    local r, g, b = Accent()
-    local title = Text(win, 14, 1)
-    title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText(("|cff%02x%02x%02xDestroza|r Profiles"):format(r * 255, g * 255, b * 255))
-
-    local close = CreateFrame("Button", nil, win)
-    close:SetSize(24, 24)
-    close:SetPoint("TOPRIGHT", -6, -6)
-    close.text = Text(close, 16, 0.6)
-    close.text:SetPoint("CENTER")
-    close.text:SetText("x")
-    close:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
-    close:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6) end)
-    close:SetScript("OnClick", function() win:Hide() end)
-
-    win.version = Text(win, 10, 0.53)
-    win.version:SetPoint("RIGHT", close, "LEFT", -8, 0)
-    win.version:SetJustifyH("RIGHT")
-
-    local line = win:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(1, 1, 1, 0.08)
-    line:SetPoint("TOPLEFT", 1, -38); line:SetPoint("TOPRIGHT", -1, -38); line:SetHeight(1)
-
-    -- left: addons
-    local left = CreateFrame("Frame", nil, win)
-    left:SetPoint("TOPLEFT", 8, -46)
-    left:SetPoint("BOTTOMLEFT", 8, 8)
-    left:SetWidth(170)
-    Skin(left, 0.25, 0.06, 0, 0, 0)
-    win.addonBtns = {}
-
-    -- right: profiles
-    local right = CreateFrame("Frame", nil, win)
-    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
-    right:SetPoint("BOTTOMRIGHT", -8, 8)
+    local right = CreateFrame("Frame", nil, root)
+    P.right = right
+    if fixedId then
+        right:SetPoint("TOPLEFT", 12, -12)
+        right:SetPoint("BOTTOMRIGHT", -12, 12)
+    else
+        local left = CreateFrame("Frame", nil, root)
+        left:SetPoint("TOPLEFT", 8, -8)
+        left:SetPoint("BOTTOMLEFT", 8, 8)
+        left:SetWidth(170)
+        Skin(left, 0.25, 0.06, 0, 0, 0)
+        P.left = left
+        P.addonBtns = {}
+        right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
+        right:SetPoint("BOTTOMRIGHT", -8, 8)
+    end
     Skin(right, 0.25, 0.06, 0, 0, 0)
-    win.right = right
 
-    win.info1 = Text(right, 12, 1)
-    win.info1:SetPoint("TOPLEFT", 12, -10)
-    win.info2 = Text(right, 11, 0.6)
-    win.info2:SetPoint("TOPLEFT", 12, -28)
+    P.info1 = Text(right, 12, 1)
+    P.info1:SetPoint("TOPLEFT", 12, -10)
+    P.info2 = Text(right, 11, 0.6)
+    P.info2:SetPoint("TOPLEFT", 12, -28)
+    if fixedId then
+        local about = Text(right, 11, 0.5)
+        about:SetPoint("TOPLEFT", 12, -46)
+        about:SetPoint("RIGHT", -12, 0)
+        about:SetWordWrap(true)
+        about:SetText("Profiles hold this addon's settings, account-wide: a Default for every character, "
+            .. "or an own choice per character. Export a profile to share it, Import to take one over.")
+    end
+
+    -- buttons (3 columns x 3 rows) under the list
+    local bw, bh, gap = 140, 22, 6
+    local rows = fixedId and 12 or 9
+    P.rowsN = rows
+    local listTop = fixedId and -76 or -48
 
     local listBox = CreateFrame("Frame", nil, right)
-    listBox:SetPoint("TOPLEFT", 10, -48)
-    listBox:SetPoint("RIGHT", -10, 0)
-    listBox:SetHeight(ROWS * ROW_H + 4)
+    listBox:SetPoint("TOPLEFT", 10, listTop)
+    listBox:SetWidth(3 * bw + 2 * gap)
+    listBox:SetHeight(rows * ROW_H + 4)
     Skin(listBox, 0.3, 0.06, 0, 0, 0)
     listBox:EnableMouseWheel(true)
     listBox:SetScript("OnMouseWheel", function(_, delta)
-        win.offset = math.max(0, math.min((win.offset or 0) - delta, math.max(0, #win.names - ROWS)))
-        Refresh()
+        P.offset = math.max(0, math.min((P.offset or 0) - delta, math.max(0, #P.names - rows)))
+        RefreshPanel(P)
     end)
-    win.rows = {}
-    for i = 1, ROWS do
+    P.rows = {}
+    for i = 1, rows do
         local row = CreateFrame("Button", nil, listBox)
         row:SetHeight(ROW_H)
         row:SetPoint("TOPLEFT", 2, -2 - (i - 1) * ROW_H)
@@ -553,102 +543,101 @@ local function Build()
         row.tag = Text(row, 11, 1)
         row.tag:SetPoint("RIGHT", -8, 0)
         row.tag:SetJustifyH("RIGHT")
-        row:SetScript("OnClick", function(self) win.selected = self.profile; Refresh() end)
+        row:SetScript("OnClick", function(self) P.selected = self.profile; RefreshPanel(P) end)
         row:SetScript("OnDoubleClick", function(self)
-            if lib.Use(win.id, self.profile) then Msg("This character now uses " .. self.profile .. ".") end
-            Refresh()
+            if lib.Use(P.id, self.profile) then Msg(P, "This character now uses " .. self.profile .. ".") end
+            RefreshPanel(P)
         end)
-        win.rows[i] = row
+        P.rows[i] = row
     end
 
-    local function Sel() return win.id, win.selected end
-    local bw, bh, gap = 124, 22, 6
-    local y0 = -48 - ROWS * ROW_H - 14
+    local function Sel() return P.id, P.selected end
+    local y0 = listTop - rows * ROW_H - 14
     local function Place(btn, col, rowN) btn:SetPoint("TOPLEFT", 10 + (col - 1) * (bw + gap), y0 - (rowN - 1) * (bh + gap)) end
 
-    win.bUse = Button(right, "Use on this character", bw, bh, function()
+    P.bUse = Button(right, "Use on this character", bw, bh, function()
         local id, s = Sel()
-        if s and lib.Use(id, s) then Msg("This character now uses " .. s .. ".") end
-        Refresh()
+        if s and lib.Use(id, s) then Msg(P, "This character now uses " .. s .. ".") end
+        RefreshPanel(P)
     end, "This character uses the selected profile. Double-click a profile does the same.")
-    Place(win.bUse, 1, 1)
-    win.bDefault = Button(right, "Set as Default", bw, bh, function()
+    Place(P.bUse, 1, 1)
+    P.bDefault = Button(right, "Set as Default", bw, bh, function()
         local id, s = Sel()
-        if s then lib.SetDefault(id, s); Msg(s .. " is the Default for all characters now.") end
-        Refresh()
+        if s then lib.SetDefault(id, s); Msg(P, s .. " is the Default for all characters now.") end
+        RefreshPanel(P)
     end, "Every character without its own choice uses this profile - new characters too.")
-    Place(win.bDefault, 2, 1)
-    win.bFollow = Button(right, "Follow Default", bw, bh, function()
-        lib.FollowDefault(win.id); Msg("This character follows the Default again."); Refresh()
+    Place(P.bDefault, 2, 1)
+    P.bFollow = Button(right, "Follow Default", bw, bh, function()
+        lib.FollowDefault(P.id); Msg(P, "This character follows the Default again."); RefreshPanel(P)
     end, "Remove this character's own choice: it uses the Default profile again.")
-    Place(win.bFollow, 3, 1)
+    Place(P.bFollow, 3, 1)
 
-    win.bNew = Button(right, "New", bw, bh, function()
-        local id = win.id
-        Ask({ title = "New profile", text = "Name of the new profile (starts with the default settings):",
+    P.bNew = Button(right, "New", bw, bh, function()
+        local id = P.id
+        Ask(P, { title = "New profile", text = "Name of the new profile (starts with the default settings):",
             value = lib.FreeName(id, "New Profile"), okText = "Create", onOk = function(v)
-                if lib.New(id, v) then win.selected = v; Msg("Profile " .. v .. " created.") else Msg("That name is taken.") end
+                if lib.New(id, v) then P.selected = v; Msg(P, "Profile " .. v .. " created.") else Msg(P, "That name is taken.") end
             end })
     end, "A new profile with the addon's default settings.")
-    Place(win.bNew, 1, 2)
-    win.bCopy = Button(right, "Copy", bw, bh, function()
+    Place(P.bNew, 1, 2)
+    P.bCopy = Button(right, "Copy", bw, bh, function()
         local id, s = Sel(); if not s then return end
-        Ask({ title = "Copy profile", text = "Name for the copy of " .. s .. ":",
+        Ask(P, { title = "Copy profile", text = "Name for the copy of " .. s .. ":",
             value = lib.FreeName(id, s), okText = "Copy", onOk = function(v)
-                if lib.New(id, v, s) then win.selected = v; Msg("Copied to " .. v .. ".") else Msg("That name is taken.") end
+                if lib.New(id, v, s) then P.selected = v; Msg(P, "Copied to " .. v .. ".") else Msg(P, "That name is taken.") end
             end })
     end)
-    Place(win.bCopy, 2, 2)
-    win.bRename = Button(right, "Rename", bw, bh, function()
+    Place(P.bCopy, 2, 2)
+    P.bRename = Button(right, "Rename", bw, bh, function()
         local id, s = Sel(); if not s then return end
-        Ask({ title = "Rename profile", text = "New name for " .. s .. ":", value = s, okText = "Rename",
+        Ask(P, { title = "Rename profile", text = "New name for " .. s .. ":", value = s, okText = "Rename",
             onOk = function(v)
                 if v == s then return end
-                if lib.Rename(id, s, v) then win.selected = v; Msg("Renamed to " .. v .. ".") else Msg("That name is taken.") end
+                if lib.Rename(id, s, v) then P.selected = v; Msg(P, "Renamed to " .. v .. ".") else Msg(P, "That name is taken.") end
             end })
     end)
-    Place(win.bRename, 3, 2)
-    win.bDelete = Button(right, "Delete", bw, bh, function()
+    Place(P.bRename, 3, 2)
+    P.bDelete = Button(right, "Delete", bw, bh, function()
         local id, s = Sel(); if not s then return end
-        Ask({ title = "Delete profile", text = "Delete " .. s .. "? Characters using it go back to the Default.",
+        Ask(P, { title = "Delete profile", text = "Delete " .. s .. "? Characters using it go back to the Default.",
             okText = "Delete", onOk = function()
-                if lib.Delete(id, s) then win.selected = nil; Msg(s .. " deleted.") end
+                if lib.Delete(id, s) then P.selected = nil; Msg(P, s .. " deleted.") end
             end })
-        win.dialog.single:ClearFocus()
-        win.dialog.single:Hide()
+        P.dialog.single:ClearFocus()
+        P.dialog.single:Hide()
     end, "The Default profile cannot be deleted - set another one as Default first.")
-    Place(win.bDelete, 1, 3)
-    win.bExport = Button(right, "Export", bw, bh, function()
+    Place(P.bDelete, 1, 3)
+    P.bExport = Button(right, "Export", bw, bh, function()
         local id, s = Sel(); if not s then return end
-        Ask({ title = "Export " .. s, text = "Ctrl+A, Ctrl+C to copy. Import it on another account or PC.",
+        Ask(P, { title = "Export " .. s, text = "Ctrl+A, Ctrl+C to copy. Import it on another account or PC.",
             value = lib.Export(id, s), multi = true, readOnly = true })
-    end)
-    Place(win.bExport, 2, 3)
-    win.bImport = Button(right, "Import", bw, bh, function()
-        local id = win.id
-        Ask({ title = "Import profile", text = "Paste a profile string (Ctrl+V):", multi = true, okText = "Import",
+    end, "A text to copy and share - only settings, no code.")
+    Place(P.bExport, 2, 3)
+    P.bImport = Button(right, "Import", bw, bh, function()
+        local id = P.id
+        Ask(P, { title = "Import profile", text = "Paste a profile string (Ctrl+V):", multi = true, okText = "Import",
             onOk = function(v)
                 local pid, name, data = lib.Decode(v)
-                if not pid then Msg(name); return end
+                if not pid then Msg(P, name); return end
                 if pid ~= id then
-                    Msg(("That is a profile for %s, not %s."):format(lib.Title(pid), lib.Title(id)))
+                    Msg(P, ("That is a profile for %s, not %s."):format(lib.Title(pid), lib.Title(id)))
                     return
                 end
                 C_Timer.After(0, function()
-                    Ask({ title = "Import profile", text = "Name for the imported profile:",
+                    Ask(P, { title = "Import profile", text = "Name for the imported profile:",
                         value = lib.FreeName(id, name), okText = "Import", onOk = function(n)
-                            if lib.Import(id, n, data) then win.selected = n; Msg("Imported as " .. n .. ".") else Msg("That name is taken.") end
+                            if lib.Import(id, n, data) then P.selected = n; Msg(P, "Imported as " .. n .. ".") else Msg(P, "That name is taken.") end
                         end })
                 end)
             end })
-    end)
-    Place(win.bImport, 3, 3)
+    end, "Paste a profile text someone exported.")
+    Place(P.bImport, 3, 3)
 
-    win.status = Text(right, 11, 0.7)
-    win.status:SetPoint("BOTTOMLEFT", 12, 10)
-    win.status:SetPoint("RIGHT", -12, 0)
+    P.status = Text(right, 11, 0.7)
+    P.status:SetPoint("BOTTOMLEFT", 12, 10)
+    P.status:SetPoint("RIGHT", -12, 0)
 
-    -- input overlay
+    -- input overlay over the panel
     local d = CreateFrame("Frame", nil, right)
     d:SetAllPoints()
     d:SetFrameLevel(right:GetFrameLevel() + 20)
@@ -661,8 +650,8 @@ local function Build()
     d.info:SetPoint("RIGHT", -14, 0)
     d.info:SetWordWrap(true)
 
-    local function Box(parent, multi)
-        local e = CreateFrame("EditBox", nil, parent)
+    local function Box(parentFrame, multi)
+        local e = CreateFrame("EditBox", nil, parentFrame)
         e:SetAutoFocus(false)
         e:SetMultiLine(multi)
         Font(e, 12)
@@ -696,67 +685,77 @@ local function Build()
         local fn = d.onOk
         d:Hide()
         if fn then fn(v) end
-        Refresh()
+        RefreshPanel(P)
     end)
     d.ok:SetPoint("BOTTOMRIGHT", -14, 12)
     d.cancel = Button(d, "Cancel", 110, 24, function() d:Hide() end)
     d.cancel:SetPoint("RIGHT", d.ok, "LEFT", -8, 0)
     d:SetScript("OnHide", function() d.single:ClearFocus(); d.multi:ClearFocus() end)
     d:Hide()
-    win.dialog = d
-    win:SetScript("OnHide", function() d:Hide() end)
+    P.dialog = d
+
+    root:SetScript("OnShow", function() Msg(P, ""); RefreshPanel(P) end)
+    root:SetScript("OnHide", function() d:Hide() end)
+    panels[#panels + 1] = P
+    return P
 end
 
-Refresh = function()
-    if not (win and win:IsShown()) then return end
+RefreshPanel = function(P)
+    if not (P and P.frame:IsVisible()) then return end
     local r, g, b = Accent()
-    -- addon buttons
-    for i, id in ipairs(lib.order) do
-        local btn = win.addonBtns[i]
-        if not btn then
-            btn = CreateFrame("Button", nil, win)
-            btn:SetHeight(26)
-            btn:SetPoint("TOPLEFT", 9, -47 - (i - 1) * 26)
-            btn:SetWidth(168)
-            btn.sel = btn:CreateTexture(nil, "BACKGROUND")
-            btn.sel:SetAllPoints()
-            local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetColorTexture(1, 1, 1, 0.05)
-            btn.bar = btn:CreateTexture(nil, "OVERLAY")
-            btn.bar:SetPoint("TOPLEFT"); btn.bar:SetPoint("BOTTOMLEFT"); btn.bar:SetWidth(2)
-            btn.text = Text(btn, 12, 1)
-            btn.text:SetPoint("LEFT", 12, 0)
-            btn.text:SetPoint("RIGHT", -6, 0)
-            btn:SetScript("OnClick", function(self)
-                win.id = self.id; win.selected = lib.Active(self.id); win.offset = 0; Msg(""); Refresh()
-            end)
-            win.addonBtns[i] = btn
+    if not P.fixed then
+        for i, id in ipairs(lib.order) do
+            local btn = P.addonBtns[i]
+            if not btn then
+                btn = CreateFrame("Button", nil, P.left)
+                btn:SetHeight(26)
+                btn:SetPoint("TOPLEFT", 1, -1 - (i - 1) * 26)
+                btn:SetPoint("RIGHT", -1, 0)
+                btn.sel = btn:CreateTexture(nil, "BACKGROUND")
+                btn.sel:SetAllPoints()
+                local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetAllPoints()
+                hl:SetColorTexture(1, 1, 1, 0.05)
+                btn.bar = btn:CreateTexture(nil, "OVERLAY")
+                btn.bar:SetPoint("TOPLEFT"); btn.bar:SetPoint("BOTTOMLEFT"); btn.bar:SetWidth(2)
+                btn.text = Text(btn, 12, 1)
+                btn.text:SetPoint("LEFT", 12, 0)
+                btn.text:SetPoint("RIGHT", -6, 0)
+                btn:SetScript("OnClick", function(self)
+                    P.id = self.id; P.selected = lib.Active(self.id); P.offset = 0; Msg(P, ""); RefreshPanel(P)
+                end)
+                P.addonBtns[i] = btn
+            end
+            btn.id = id
+            btn.text:SetText(lib.Title(id))
+            local on = id == P.id
+            btn.sel:SetColorTexture(r, g, b, on and 0.12 or 0)
+            btn.bar:SetColorTexture(r, g, b, on and 1 or 0)
+            btn.text:SetTextColor(1, 1, 1, on and 1 or 0.65)
+            btn:Show()
         end
-        btn.id = id
-        btn.text:SetText(lib.Title(id))
-        local on = id == win.id
-        btn.sel:SetColorTexture(r, g, b, on and 0.12 or 0)
-        btn.bar:SetColorTexture(r, g, b, on and 1 or 0)
-        btn.text:SetTextColor(1, 1, 1, on and 1 or 0.65)
-        btn:Show()
     end
 
-    local id = win.id
+    local id = P.id
     local e = lib.reg[id]
-    win.version:SetText(e and ((e.addon or id) .. " v" .. Version(e.addon)) or "")
-    if not e then return end
+    if P.onVersion then P.onVersion(e and ((e.addon or id) .. " v" .. Version(e.addon)) or "") end
+    if not e then
+        P.info1:SetText("Profiles are not ready yet.")
+        P.info2:SetText("")
+        return
+    end
     local active, default, own = lib.Active(id), lib.Default(id), lib.Own(id)
-    win.info1:SetText(("This character: |cffffffff%s|r  %s"):format(active or "?",
+    P.info1:SetText(("This character: |cffffffff%s|r  %s"):format(active or "?",
         own and "|cff9d9d9d(own choice)|r" or "|cff9d9d9d(follows the Default)|r"))
-    win.info2:SetText(("Default for all characters: %s - profiles are account-wide."):format(default))
+    P.info2:SetText(("Default for all characters: %s - profiles are account-wide."):format(default))
 
-    win.names = lib.List(id)
-    if win.selected and not lib.Exists(id, win.selected) then win.selected = nil end
-    win.selected = win.selected or active
-    win.offset = math.max(0, math.min(win.offset or 0, math.max(0, #win.names - ROWS)))
-    for i, row in ipairs(win.rows) do
-        local name = win.names[i + win.offset]
+    local rows = P.rowsN
+    P.names = lib.List(id)
+    if P.selected and not lib.Exists(id, P.selected) then P.selected = nil end
+    P.selected = P.selected or active
+    P.offset = math.max(0, math.min(P.offset or 0, math.max(0, #P.names - rows)))
+    for i, row in ipairs(P.rows) do
+        local name = P.names[i + P.offset]
         row.profile = name
         if name then
             row.name:SetText(name)
@@ -764,36 +763,96 @@ Refresh = function()
             if name == default then tags[#tags + 1] = ("|cff%02x%02x%02xDefault|r"):format(r * 255, g * 255, b * 255) end
             if name == active then tags[#tags + 1] = "|cffffffffactive|r" end
             row.tag:SetText(table.concat(tags, "  "))
-            row.sel:SetColorTexture(r, g, b, name == win.selected and 0.18 or 0)
+            row.sel:SetColorTexture(r, g, b, name == P.selected and 0.18 or 0)
             row:Show()
         else
             row:Hide()
         end
     end
-    local s = win.selected
-    win.bUse:SetEnabled(s ~= nil and s ~= active)
-    win.bDefault:SetEnabled(s ~= nil and s ~= default)
-    win.bFollow:SetEnabled(own ~= nil)
-    win.bCopy:SetEnabled(s ~= nil)
-    win.bRename:SetEnabled(s ~= nil)
-    win.bDelete:SetEnabled(s ~= nil and s ~= default)
-    win.bExport:SetEnabled(s ~= nil)
+    local s = P.selected
+    P.bUse:SetEnabled(s ~= nil and s ~= active)
+    P.bDefault:SetEnabled(s ~= nil and s ~= default)
+    P.bFollow:SetEnabled(own ~= nil)
+    P.bCopy:SetEnabled(s ~= nil)
+    P.bRename:SetEnabled(s ~= nil)
+    P.bDelete:SetEnabled(s ~= nil and s ~= default)
+    P.bExport:SetEnabled(s ~= nil)
 end
-lib.Refresh = Refresh
+
+-- Repaint every visible panel (after a switch from anywhere)
+function lib.Refresh()
+    for _, P in ipairs(panels) do RefreshPanel(P) end
+end
+
+-- The Profiles tab of an addon: fills `parent` with the panel of `id`.
+function lib.Embed(parent, id)
+    local P = BuildPanel(parent, id)
+    return P.frame
+end
+
+-------------------------------------------------------------------------------
+-- Stand-alone window: every Destroza addon on the left
+-------------------------------------------------------------------------------
+local win, winP
+
+local function BuildWindow()
+    win = CreateFrame("Frame", "DestrozaProfilesFrame", UIParent)
+    win:SetSize(640, 420)
+    win:SetPoint("CENTER")
+    win:SetFrameStrata("HIGH")
+    win:SetToplevel(true)
+    win:SetClampedToScreen(true)
+    win:EnableMouse(true)
+    win:SetMovable(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", win.StopMovingOrSizing)
+    Skin(win, 0.96, 0.08)
+    tinsert(UISpecialFrames, "DestrozaProfilesFrame")
+
+    local r, g, b = Accent()
+    local title = Text(win, 14, 1)
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText(("|cff%02x%02x%02xDestroza|r Profiles"):format(r * 255, g * 255, b * 255))
+
+    local close = CreateFrame("Button", nil, win)
+    close:SetSize(24, 24)
+    close:SetPoint("TOPRIGHT", -6, -6)
+    close.text = Text(close, 16, 0.6)
+    close.text:SetPoint("CENTER")
+    close.text:SetText("x")
+    close:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
+    close:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6) end)
+    close:SetScript("OnClick", function() win:Hide() end)
+
+    local version = Text(win, 10, 0.53)
+    version:SetPoint("RIGHT", close, "LEFT", -8, 0)
+    version:SetJustifyH("RIGHT")
+
+    local line = win:CreateTexture(nil, "BORDER")
+    line:SetColorTexture(1, 1, 1, 0.08)
+    line:SetPoint("TOPLEFT", 1, -38); line:SetPoint("TOPRIGHT", -1, -38); line:SetHeight(1)
+
+    local body = CreateFrame("Frame", nil, win)
+    body:SetPoint("TOPLEFT", 0, -38)
+    body:SetPoint("BOTTOMRIGHT")
+    winP = BuildPanel(body, nil)
+    winP.onVersion = function(t) version:SetText(t) end
+end
 
 function lib.Open(id)
-    if not win then Build() end
+    if not win then BuildWindow() end
     if id and lib.reg[id] then
-        if win.id ~= id then win.offset = 0; win.selected = nil end
-        win.id = id
+        if winP.id ~= id then winP.offset = 0; winP.selected = nil end
+        winP.id = id
     end
-    win.id = win.id or lib.order[1]
+    winP.id = winP.id or lib.order[1]
     win:Show()
     win:Raise()
-    Msg("")
-    Refresh()
+    Msg(winP, "")
+    RefreshPanel(winP)
 end
 
 function lib.Toggle(id)
-    if win and win:IsShown() and (not id or win.id == id) then win:Hide() else lib.Open(id) end
+    if win and win:IsShown() and (not id or winP.id == id) then win:Hide() else lib.Open(id) end
 end
