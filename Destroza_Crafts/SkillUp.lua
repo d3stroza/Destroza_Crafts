@@ -845,7 +845,7 @@ local function Remember(prev, profID, newFrom)
     end
     if newFrom <= prev.from then return end
     for _, s in ipairs(prev.route.steps) do
-        if s.from < newFrom then
+        if s.from < newFrom and not (s.train and SU.TrainPending(s, newFrom)) then
             local e
             if s.train then
                 e = { train = s.train.name or "next rank", spell = s.train.spell, from = s.from, to = s.from }
@@ -1070,12 +1070,21 @@ function SU.Missing(step, crafts)
 end
 
 -- The step you are on right now (and the one after it).
+-- A rank step (trainer or Expert book) is still to do while your max skill is
+-- below the cap it gives - whatever your skill is. Your skill alone can't tell:
+-- 130/150 is past a step at 127 but Expert isn't learned yet.
+function SU.TrainPending(s, live)
+    local max = ns.skillMax and ns.skillMax[SU.profID]
+    if max and max > 0 and ns.Skill(SU.profID) then return max < s.train.cap end
+    return s.from >= (live or ns.Skill(SU.profID) or 0)
+end
+
 function SU.CurrentStep()
     local route = SU.route
     if not route then return end
     local live = ns.Skill(SU.profID) or SU.from
     for i, s in ipairs(route.steps) do
-        if (s.train and s.from >= live) or (s.c and (live < s.to or (s.to == s.from and s.from >= live))) then
+        if (s.train and SU.TrainPending(s, live)) or (s.c and (live < s.to or (s.to == s.from and s.from >= live))) then
             return s, route.steps[i + 1], live
         end
     end
@@ -1503,7 +1512,7 @@ local function Paint()
             line.mark:SetShown(current and true or false)
             -- Steps you are past (route started below your skill) look like finished ones.
             local passed = myLive and not s.done and not SU.live
-                and ((s.train and s.from < myLive) or (s.c and s.to <= myLive))
+                and ((s.train and not SU.TrainPending(s, myLive)) or (s.c and s.to <= myLive))
             line:SetAlpha((s.done or passed) and 0.45 or 1)
             line.mats:Hide()
             if s.done then

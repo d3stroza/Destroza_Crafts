@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.31.1
+- Fix: Skill-Up route and Mini-Tracker took a rank step (trainer or Expert book) as done as soon as your skill was past it, e.g. Expert Cookbook at 127 with Cooking 130/150. A rank step now stays open until your max skill shows the new cap.
+
 ## v1.31.0
 - Skill-Up Mini-Tracker: the right-click menu of a step has "Recipe on the Shopping List" for recipes you can buy (not taught by a trainer), with its Auction House price from Naowh's last scan - so you can buy it at the AH instead of walking to the vendor.
 
