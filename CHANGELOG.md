@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.30.0
+- Skill-Up (Cooking, First Aid, Fishing): Expert (up to 225) comes from a book, not the trainer. The route now shows "Book: Expert Cookbook" (Expert First Aid - Under Wraps, Expert Fishing - The Bass and You) with its Auction House or vendor price as the step's cost, "in bags - use it" when you have it, and the Mats button puts the book on Naowh's Shopping List. The Mini-Tracker shows the book too; a click puts it on the Shopping List.
+- Artisan of these professions shows "needs a quest first".
+
 ## v1.29.0
 - Portfolio: the price change column can look back 1 to 13 days instead of a fixed 7 (Signals > **Price change over**, default 7 days). The column header shows the chosen days, e.g. "3d". Naowh keeps two weeks of daily prices, so 13 days is the most. Slow movers still use the 7-day trend.
 - New Disenchant icon (solid purple crystal), the same as in Destroza QoL, so it is easier to see.

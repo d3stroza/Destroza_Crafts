@@ -35,8 +35,17 @@ local function RowTooltip(self)
     if not e then return end
     local su = SU()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    if e.kind == "train" and e.step.book then
+        GameTooltip:SetItemByID(e.step.book)
+        GameTooltip:AddLine("Expert comes from this book, not from the trainer.", 1, 0.82, 0, true)
+        if e.cost and e.cost > 0 then GameTooltip:AddDoubleLine("Cost", ns.Money(e.cost), 0.8, 0.8, 0.8, 1, 1, 1) end
+        if not e.done then GameTooltip:AddLine("Click: put it on the Shopping List", 0.6, 0.8, 1) end
+        GameTooltip:Show()
+        return
+    end
     if e.kind == "train" then
         GameTooltip:AddLine("Train " .. (e.train.name or "next rank"), 1, 0.82, 0)
+        if e.step.artisanQuest then GameTooltip:AddLine("Needs a quest first.", 1, 0.6, 0.2) end
         if e.train.cap then GameTooltip:AddLine(("Raises your cap to %d."):format(e.train.cap), 0.85, 0.85, 0.85) end
         if e.cost then GameTooltip:AddDoubleLine("Cost", ns.Money(e.cost), 0.8, 0.8, 0.8, 1, 1, 1) end
         local txt = e.row and ns.SourceText(e.row)
@@ -92,6 +101,10 @@ local function RowClick(self, button)
     if not e or e.done or e.kind == "done" then return end
     local su = SU()
     GameTooltip:Hide()
+    if e.kind == "train" and e.step.book then
+        su.AddBook(e.step.book)
+        return
+    end
     if e.kind == "train" then
         if e.row then ns.WaypointNearest(e.row) end
         return
@@ -280,6 +293,10 @@ local function Entries()
                 e.kind, e.train, e.cost = "train", s.train, s.cost
                 e.name = "Train " .. (s.train.name or "next rank")
                 e.icon = C_Spell.GetSpellTexture(s.train.spell or 0) or 136246
+                if s.book then
+                    e.name = "Book: " .. su.BookName(s.book)
+                    e.icon = C_Item.GetItemIconByID(s.book) or e.icon
+                end
                 e.row = su.TrainRow(s.train)
             else
                 e.kind = "craft"

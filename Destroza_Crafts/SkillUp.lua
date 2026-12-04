@@ -511,6 +511,29 @@ end
 -- Character level a rank needs: Naowh's value, else the classic rule
 -- (Journeyman 10, Expert 20, Artisan 35).
 local RANK_LEVEL = { [150] = 10, [225] = 20, [300] = 35 }
+
+-- Secondary professions: Expert (cap 225) comes from a book, not the trainer
+-- (sold by a few vendors, and on the Auction House). Artisan (cap 300) needs
+-- a quest first.
+local EXPERT_BOOKS = {
+    [185] = 16072,      -- Cooking: Expert Cookbook
+    [129] = 16084,      -- First Aid: Expert First Aid - Under Wraps
+    [356] = 16083,      -- Fishing: Expert Fishing - The Bass and You
+}
+SU.EXPERT_BOOKS = EXPERT_BOOKS
+local function BookFor(profID, rank)
+    return rank and rank.cap == 225 and EXPERT_BOOKS[profID] or nil
+end
+local function ArtisanQuest(profID, rank)
+    return rank and rank.cap == 300 and EXPERT_BOOKS[profID] ~= nil
+end
+SU.BookFor, SU.ArtisanQuest = BookFor, ArtisanQuest
+-- The book's name ("Expert Cookbook"), also before its item data is loaded
+local BOOK_NAMES = { [16072] = "Expert Cookbook", [16084] = "Expert First Aid - Under Wraps",
+    [16083] = "Expert Fishing - The Bass and You" }
+function SU.BookName(id)
+    return C_Item.GetItemNameByID(id) or BOOK_NAMES[id] or ("item " .. id)
+end
 local function RankLevel(rank)
     return rank.level or RANK_LEVEL[rank.cap] or 1
 end
@@ -561,8 +584,16 @@ local function Run(profID, cands, from, to, cap, excluded)
                 run.levelStop = { rank = rank, level = RankLevel(rank), skill = skill }
                 break
             end
-            run.steps[#run.steps + 1] = { train = rank, from = skill, to = skill, cost = rank.cost or 0 }
-            run.learnSpent = run.learnSpent + (rank.cost or 0)
+            local st = { train = rank, from = skill, to = skill, cost = rank.cost or 0 }
+            local book = BookFor(profID, rank)
+            if book then
+                -- costs the book (nothing if it is in the bags already)
+                st.book = book
+                st.cost = SU.Count(book) > 0 and 0 or (ns.BuyPrice(book) or 0)
+            end
+            st.artisanQuest = ArtisanQuest(profID, rank)
+            run.steps[#run.steps + 1] = st
+            run.learnSpent = run.learnSpent + st.cost
             cap = rank.cap
             step = nil
         end
@@ -1183,6 +1214,17 @@ local function SourceRow(c)
     return { r = c.r, prof = ns.PROF_BY_ID[SU.profID], known = c.known, name = RecipeName(c), icon = RecipeIcon(c) }
 end
 
+-- The Expert book on Naowh's Shopping List (unless it is in the bags)
+function SU.AddBook(id)
+    local nf = ns.Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    local tag = "|cffffd200" .. ns.NAME .. ":|r "
+    if not (shop and shop.AddItem) then print(tag .. "Naowh's Shopping List is not available.") return end
+    if SU.Count(id) > 0 then print(tag .. SU.BookName(id) .. " is in your bags already - use it.") return end
+    shop.AddItem(id, 1)
+    print(tag .. SU.BookName(id) .. " added to the Shopping List.")
+end
+
 local function TrainRow(rank)
     return { r = { source = "trainer", t = rank.t, cost = rank.cost }, prof = ns.PROF_BY_ID[SU.profID],
         known = false, name = rank.name, icon = C_Spell.GetSpellTexture(rank.spell or 0) or 136246 }
@@ -1462,10 +1504,32 @@ local function Paint()
                 c.net:SetText("")
                 TintCard(line.netCard, nil)
                 c.band:SetText("")
+            elseif s.book then
+                -- Expert of a secondary profession: a book instead of the trainer
+                line.icon:SetTexture(C_Item.GetItemIconByID(s.book) or 133741)
+                c.count:SetText("")
+                local have = SU.Count(s.book) > 0
+                c.recipe:SetText("|cffffd200Book: " .. SU.BookName(s.book) .. "|r"
+                    .. (have and "  |cff40ff40(in bags - use it)|r" or ""))
+                line.queueBtn:Hide()
+                line.matsBtn.step = s
+                line.matsBtn:SetShown(not have)
+                local _, from = ns.BuyPrice(s.book)
+                c.source:SetText(have and "|cff40ff40in bags|r" or from == "ah" and "Auction House"
+                    or from == "vendor" and "Vendor" or "|cffff8040not on the AH|r")
+                line.srcBtn:Hide()
+                c.spent:SetText(ns.MoneyTone(s.cost, "cost"))
+                c.ret:SetText("")
+                PaintSell(line.sellBtn, nil)
+                c.net:SetText(ns.MoneyNet(s.cost))
+                TintCard(line.netCard, s.cost)
+                c.range:SetText(("at %d"):format(s.from))
+                c.band:SetText("")
             elseif s.train then
                 line.icon:SetTexture(C_Spell.GetSpellTexture(s.train.spell or 0) or 136246)
                 c.count:SetText("")
-                c.recipe:SetText("|cffffd200Train " .. (s.train.name or "next rank") .. "|r")
+                c.recipe:SetText("|cffffd200Train " .. (s.train.name or "next rank") .. "|r"
+                    .. (s.artisanQuest and "  |cffbbbbbb(needs a quest first)|r" or ""))
                 line.queueBtn:Hide()
                 line.matsBtn:Hide()
                 local trow = TrainRow(s.train)
@@ -1753,9 +1817,32 @@ local function RowTooltip(line)
         GameTooltip:Show()
         return
     end
+    if s.book then
+        GameTooltip:SetItemByID(s.book)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(("Expert comes from this book, not from the trainer: use it to raise your cap to %d.")
+            :format(s.train.cap), 1, 0.82, 0, true)
+        if SU.Count(s.book) > 0 then
+            GameTooltip:AddLine("You have it in your bags.", 0.25, 1, 0.25)
+        else
+            local price, from = ns.BuyPrice(s.book)
+            if price then
+                GameTooltip:AddDoubleLine(from == "vendor" and "Vendor" or "Auction House", ns.Money(price), 0.8, 0.8, 0.8, 1, 1, 1)
+            else
+                GameTooltip:AddLine("Not in Naowh's last scan - a few vendors sell it too.", 1, 0.5, 0.25, true)
+            end
+            GameTooltip:AddLine("Mats: put the book on Naowh's Shopping List.", 0.6, 0.8, 1)
+        end
+        GameTooltip:Show()
+        return
+    end
     if s.train then
         GameTooltip:AddLine("Train " .. (s.train.name or "next rank"), 1, 1, 1)
         GameTooltip:AddLine(("Raises your cap to %d. Costs %s."):format(s.train.cap, ns.Money(s.cost)), 0.85, 0.85, 0.85, true)
+        if s.artisanQuest then
+            GameTooltip:AddLine("Artisan of this profession needs a quest first - the trainer only teaches it after that.",
+                1, 0.6, 0.2, true)
+        end
         GameTooltip:AddLine("Click Trainer for the nearest trainers.", 0.6, 0.8, 1)
         GameTooltip:Show()
         return
@@ -2119,6 +2206,7 @@ local function BuildList(list)
                 fs:SetWidth(col.w)
             elseif col.key == "mats" then
                 local mb = W.Button(line, "Mats", col.w - 4, ROW_H - 6, function(self)
+                    if self.step and self.step.book then SU.AddBook(self.step.book) return end
                     if self.step and ns.SUMaterials then ns.SUMaterials.AddStep(self.step) end
                 end, "Put only this step's materials on Naowh's Shopping List - just what is missing in your bags. Doesn't touch the Craft Queue.")
                 mb:SetPoint("LEFT", line, "LEFT", cx + 2, 0)
