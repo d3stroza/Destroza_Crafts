@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.31.0
+- Skill-Up Mini-Tracker: the right-click menu of a step has "Recipe on the Shopping List" for recipes you can buy (not taught by a trainer), with its Auction House price from Naowh's last scan - so you can buy it at the AH instead of walking to the vendor.
+
 ## v1.30.0
 - Skill-Up (Cooking, First Aid, Fishing): Expert (up to 225) comes from a book, not the trainer. The route now shows "Book: Expert Cookbook" (Expert First Aid - Under Wraps, Expert Fishing - The Bass and You) with its Auction House or vendor price as the step's cost, "in bags - use it" when you have it, and the Mats button puts the book on Naowh's Shopping List. The Mini-Tracker shows the book too; a click puts it on the Shopping List.
 - Artisan of these professions shows "needs a quest first".

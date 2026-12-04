@@ -1214,6 +1214,30 @@ local function SourceRow(c)
     return { r = c.r, prof = ns.PROF_BY_ID[SU.profID], known = c.known, name = RecipeName(c), icon = RecipeIcon(c) }
 end
 
+-- A recipe you can buy (an item, not taught by a trainer): its item ID, its
+-- Auction House price in Naowh's scan (or nil) and whether it is in the bags.
+function SU.RecipeItem(c)
+    local r = c and c.r
+    if not (r and r.recipe) or c.known or r.source == "trainer" or r.source == "teacher" then return nil end
+    local nf = ns.Naowh()
+    local ah = nf and nf.AuctionPrice and nf.AuctionPrice(r.recipe)
+    return r.recipe, (ah and ah > 0) and ah or nil, SU.Count(r.recipe) > 0
+end
+
+-- The recipe on Naowh's Shopping List, e.g. to buy it at the Auction House
+function SU.AddRecipe(c)
+    local id, _, have = SU.RecipeItem(c)
+    local nf = ns.Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    local tag = "|cffffd200" .. ns.NAME .. ":|r "
+    if not id then return end
+    if not (shop and shop.AddItem) then print(tag .. "Naowh's Shopping List is not available.") return end
+    local name = C_Item.GetItemNameByID(id) or ("Recipe " .. id)
+    if have then print(tag .. name .. " is in your bags already - use it.") return end
+    shop.AddItem(id, 1)
+    print(tag .. name .. " added to the Shopping List.")
+end
+
 -- The Expert book on Naowh's Shopping List (unless it is in the bags)
 function SU.AddBook(id)
     local nf = ns.Naowh()

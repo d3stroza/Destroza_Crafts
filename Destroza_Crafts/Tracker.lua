@@ -95,6 +95,23 @@ local function RowTooltip(self)
     GameTooltip:Show()
 end
 
+-- "Recipe on the Shopping List": for a recipe you can buy (not from a trainer)
+local function RecipeEntry(su, c)
+    local id, ah, have = su.RecipeItem and su.RecipeItem(c)
+    local tip
+    if not id then
+        tip = c.known and "You have learned it already." or "Taught by a trainer - nothing to buy."
+    elseif have then
+        tip = "It is in your bags - use it."
+    elseif ah then
+        tip = "Auction House: " .. ns.Money(ah) .. " (Naowh's last scan). Naowh's Shopping List buys it there."
+    else
+        tip = "Not in Naowh's last scan of the Auction House - on the list it waits for a listing."
+    end
+    return { text = "Recipe on the Shopping List" .. (ah and not have and ("  |cffbbbbbb" .. ns.Money(ah) .. "|r") or ""),
+        disabled = not id or have, func = function() su.AddRecipe(c) end, tip = tip }
+end
+
 local function RowClick(self, button)
     if ns.W.JustClosed(button) then return end
     local e = self.e
@@ -123,6 +140,7 @@ local function RowClick(self, button)
           func = function() su.ShowAlternatives(s, self) end },
         { text = "Waypoint: where to learn it", disabled = c.known or not srow,
           func = function() ns.WaypointNearest(srow) end },
+        RecipeEntry(su, c),
     })
 end
 
