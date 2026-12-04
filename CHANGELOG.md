@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.29.0
+- Portfolio: the price change column can look back 1 to 13 days instead of a fixed 7 (Signals > **Price change over**, default 7 days). The column header shows the chosen days, e.g. "3d". Naowh keeps two weeks of daily prices, so 13 days is the most. Slow movers still use the 7-day trend.
+- New Disenchant icon (solid purple crystal), the same as in Destroza QoL, so it is easier to see.
+
 ## v1.28.0
 - New **Profiles** tab instead of the Profiles button in the title bar.
 - Shared Destroza Profiles (v2): the profile panel can sit inside a tab; the stand-alone window with every Destroza addon stays (QoL > Character Setup > Destroza Profiles).

@@ -44,6 +44,19 @@ local function Listed(id)
     local nf = Naowh()
     return nf and nf.AuctionListed and nf.AuctionListed(id)
 end
+-- Naowh keeps HISTORY_DAYS days of medians (today included), so a change can
+-- look back at most HISTORY_DAYS - 1 days.
+local function MaxChangeDays()
+    local nf = Naowh()
+    local c = nf and nf.Market and nf.Market.C
+    return math.max(1, ((c and c.HISTORY_DAYS) or 14) - 1)
+end
+
+local function ChangeDays()
+    local d = tonumber(db().changeDays) or 7
+    return math.max(1, math.min(d, MaxChangeDays()))
+end
+
 local function History()
     local nf = Naowh()
     return nf and nf.Market and nf.Market.History
@@ -347,12 +360,12 @@ local function Compute()
         if held > 0 and not r.basis and not o.showNoBasis then r.hiddenNoBasis = true end
         r.cat = cat
         local h = History()
-        r.d7 = h and h.Change and h.Change(id, 7) or nil
+        r.d7 = h and h.Change and h.Change(id, ChangeDays()) or nil
         if held > 0 then
             local days = DaysHeld(r)
             if days >= (o.slowDays or 7) then
                 if r.pct then r.slow = r.pct <= 0
-                else r.slow = (r.d7 or 0) <= 0 end
+                else r.slow = ((h and h.Change and h.Change(id, 7)) or 0) <= 0 end
             end
         end
         all[#all + 1] = r
@@ -461,7 +474,7 @@ local COL_TIPS = {
     gain = "Gain or loss on the items you bought: (Now - Avg cost) x bought items you still own.",
     pct = "Gain in percent of what you paid.",
     trend = "Naowh's daily median price, last 14 days.",
-    d7 = "Price change over the last 7 days (Naowh).",
+    d7 = "Price change over the last 7 days (Naowh). Set the days under Signals > Price change over.",
     since = "How long the item has been in your stock.",
 }
 
@@ -711,6 +724,12 @@ local function PaintHeads()
     for _, h in ipairs(heads) do
         local col = h.col
         local active = col.sort and o.sortKey == col.sort
+        if col.key == "d7" then
+            local n = ChangeDays()
+            col.head = n .. "d"
+            COL_TIPS.d7 = ("Price change over the last %d %s (Naowh). Set the days under Signals > Price change over."):format(
+                n, n == 1 and "day" or "days")
+        end
         h.text:SetText(col.head)
         if active then h.text:SetTextColor(r, g, b, 1) else h.text:SetTextColor(1, 1, 1, W.DIM_A) end
         h.arrow:SetShown(active and true or false)
@@ -1109,6 +1128,32 @@ local function BuildSidebar(side)
         function(v) db().slowDays = v; P.Refresh() end, function(v) return v .. " days" end,
         "An item is a slow mover when it has been in your stock this long and isn't gaining (your gain, or Naowh's 7-day trend for items you didn't buy)."),
         36)
+    do
+        -- dropdown: how many days the price change column looks back
+        local row = CreateFrame("Frame", nil, side)
+        row:SetHeight(22)
+        row.label = W.Text(row, 11, 0.9)
+        row.label:SetPoint("LEFT", 0, 0)
+        row.label:SetText("Price change over")
+        local function DaysText(n) return n .. (n == 1 and " day" or " days") .. "  |cff999999v|r" end
+        local btn = W.Button(row, DaysText(ChangeDays()), 90, 22, function()
+            local items = {}
+            local cur = ChangeDays()
+            for n = 1, MaxChangeDays() do
+                items[#items + 1] = {
+                    text = (n == cur and "|cff00ff98> |r" or "   ") .. n .. (n == 1 and " day" or " days")
+                        .. (n == 7 and "  |cff888888(default)|r" or ""),
+                    func = function() db().changeDays = n; row.Update(); P.Refresh() end,
+                }
+            end
+            W.OpenMenu("Price change over", items)
+        end, "How many days the price change column (and the % of items you didn't buy in Slow movers) looks back. "
+            .. "Naowh keeps two weeks of daily prices, so up to " .. MaxChangeDays() .. " days. "
+            .. "If Naowh has no price on that exact day, the nearest later day counts.")
+        btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        row.Update = function() btn.text:SetText(DaysText(ChangeDays())) end
+        Place(row, 28)
+    end
     Place(W.Slider(side, "Rebuy: AH below avg paid by", 0, 30, 1, function() return db().rebuyPct end,
         function(v) db().rebuyPct = v; P.Refresh() end, function(v) return v .. "%" end,
         "Marks items (blue REBUY) whose AH price is at least this much below what you paid on average. 0% = any price below your average."),
