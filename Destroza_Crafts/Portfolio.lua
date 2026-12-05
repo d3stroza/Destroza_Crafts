@@ -164,7 +164,8 @@ local function Inventory()
             local c = syn.GetByCharacterFullName(key)
             local d = type(c) == "table" and c.details
             if d then
-                chars[key] = { name = d.character or key:match("^[^-]+"), full = key, class = d.className }
+                chars[key] = { name = d.character or key:match("^[^-]+"), full = key, class = d.className,
+                    money = tonumber(c.money) }
                 if not excluded[key] then
                     for _, field in ipairs({ "bags", "bank" }) do
                         local list = c[field]
@@ -188,7 +189,7 @@ local function Inventory()
         for guid, c in pairs(euiDB.chars) do
             if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") then
                 chars[guid] = { name = c.name and (c.name:match("^(%S+)") or c.name), full = c.name, class = c.class,
-                    bankT = c.bankTime }
+                    bankT = c.bankTime, money = tonumber(c.money) }
                 if not excluded[guid] then
                     for _, field in ipairs({ "bags", "bank" }) do
                         local list = c[field]
@@ -386,8 +387,29 @@ local function Compute()
     return all
 end
 
+-- Gold on the counted characters (liquid gold): the saved amount of each
+-- (Syndicator / EllesmereUI Bags), the live amount of the one you are on.
+local function IsMe(key, c)
+    if key == UnitGUID("player") then return true end
+    local name, realm = UnitName("player"), GetNormalizedRealmName and GetNormalizedRealmName()
+    return key == (name .. "-" .. (realm or "")) or (c.full and c.full == name .. "-" .. (realm or ""))
+end
+function P.Gold()
+    if not db().liquidGold then return 0 end
+    local stock = Inventory()
+    local excluded, total, me = db().exclude, 0, false
+    for key, c in pairs(stock.chars or {}) do
+        if not excluded[key] then
+            if IsMe(key, c) then me = true; total = total + (GetMoney() or 0)
+            else total = total + (c.money or 0) end
+        end
+    end
+    if not me then total = total + (GetMoney() or 0) end
+    return total
+end
+
 local function Totals()
-    local value, basis, gain = 0, 0, 0
+    local value, basis, gain = P.Gold(), 0, 0
     for _, r in ipairs(all) do
         if r.held > 0 and not r.ignored then
             value = value + (r.value or 0)
@@ -614,7 +636,11 @@ local function PaintCards()
     -- 1: Portfolio value
     local c = cards.value
     c.big:SetText(ns.Money(value))
-    c.l1:SetText(("Paid for bought items: %s"):format(ns.Money(basis)))
+    if o.liquidGold then
+        c.l1:SetText(("Gold: %s   Paid for items: %s"):format(ns.Money(P.Gold()), ns.Money(basis)))
+    else
+        c.l1:SetText(("Paid for bought items: %s"):format(ns.Money(basis)))
+    end
     c.l2:SetText(("Open gain: %s  %s"):format(Gain(gain), Pct(basis > 0 and gain / basis * 100 or nil)))
     local function Since(label, snap)
         if not snap then return label .. " |cff777777-|r" end
@@ -1050,6 +1076,7 @@ end
 -------------------------------------------------------------------------------
 -- Sidebar
 -------------------------------------------------------------------------------
+local sidebarHeight
 local function BuildSidebar(side)
     local y = -4
     local function Place(w, h)
@@ -1103,6 +1130,11 @@ local function BuildSidebar(side)
     end
 
     Head("Show")
+    Place(W.Check(side, "Gold on your characters", function() return db().liquidGold end,
+        function(v) db().liquidGold = v; P.Refresh() end,
+        "Counts the gold your counted characters carry (liquid gold) into the portfolio value - the live amount "
+        .. "of the character you are on, the last saved amount of the others (Syndicator / EllesmereUI Bags)."),
+        W.CHECK_ROW)
     Place(W.Check(side, "Items without purchase price", function() return db().showNoBasis end,
         function(v) db().showNoBasis = v; P.Refresh() end,
         "Also list what you own but never bought (looted, crafted, or bought before Naowh's Ledger recorded). They show their value, but no gain."),
@@ -1185,6 +1217,7 @@ local function BuildSidebar(side)
         "Choose which characters' bags and bank count as your stock.")
     charBtn:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     y = y - 28
+    sidebarHeight = -y + 8
     local pop = CreateFrame("Frame", nil, page or side)
     pop:SetFrameStrata("DIALOG")
     pop:SetWidth(SIDEBAR_W)
@@ -1578,7 +1611,11 @@ function ns.BuildBrokerPage(parent, height)
     side:SetPoint("BOTTOMLEFT", 8, 8)
     side:SetWidth(SIDEBAR_W)
     W.Skin(side, 0.25, 0.06, 0, 0, 0)
-    BuildSidebar(side)
+    -- the sidebar scrolls when it is taller than the window
+    local area = W.ScrollArea(side)
+    area.content:SetWidth(SIDEBAR_W)
+    BuildSidebar(area.content)
+    area:SetContentHeight(sidebarHeight or 0)
     list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", side, "TOPRIGHT", 8, 0)
     list:SetPoint("BOTTOMRIGHT", -8, 8)

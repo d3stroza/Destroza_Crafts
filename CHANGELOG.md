@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.33.0
+- Portfolio: gold on your characters (liquid gold) now counts into the portfolio value - the live amount of the character you are on, the last saved amount of the other counted characters (Syndicator / EllesmereUI Bags). The value card shows it as "Gold". Switch: Show > "Gold on your characters" (on by default). Note: the value history jumps once by your gold.
+- Portfolio: the left sidebar scrolls when it doesn't fit (the character button at the bottom was cut off).
+
 ## v1.32.0
 - Key bindings for every tab (Settings > Key Bindings > AddOns > Destroza Crafts): Profit Crafts, Skill-Up Crafts, Transmutes, Portfolio, Writs, plus open / close the window and the Skill-Up Mini-Tracker. A tab's key opens the window on that tab; pressed again while it shows, it closes the window.
 

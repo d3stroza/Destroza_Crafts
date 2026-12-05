@@ -107,6 +107,7 @@ local DEFAULTS = {
         slowDays = 7, rebuyPct = 0,
         changeDays = 7,      -- the price change column looks back this many days (1-13)
         alarm = true, alarmPct = 10, sound = true,
+        liquidGold = true,   -- the gold on the counted characters counts into the value
     },
     su = {                   -- the Skill-Up Crafts tab
         target = 300,
