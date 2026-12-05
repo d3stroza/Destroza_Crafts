@@ -449,7 +449,7 @@ function P.Snapshot(force)
     local value, basis = Totals()
     if fresh then
         local s = o.snaps
-        if not (s[#s] and s[#s].t == scan) then s[#s + 1] = { t = scan, v = value, c = basis } end
+        if not (s[#s] and s[#s].t == scan) then s[#s + 1] = { t = scan, v = value, c = basis, g = P.Gold() } end
         while #s > SNAPS_MAX do table.remove(s, 1) end
         -- favorite alarm
         for id in pairs(o.fav) do
@@ -590,8 +590,11 @@ local function SparkSeries(id)
     return c
 end
 
+local PaintSparkSeries
 local function PaintSpark(sp, id)
-    local series = SparkSeries(id)
+    return PaintSparkSeries(sp, SparkSeries(id))
+end
+function PaintSparkSeries(sp, series)
     local lo, hi
     if series then
         for i = 1, SPARK_DAYS do
@@ -646,6 +649,33 @@ local function SnapAt(when)
         if s[i].t <= when then best = s[i]; break end
     end
     return best
+end
+
+-- The gold row: one line on top of "All items" with the gold of the counted
+-- characters - value, change since the session started, change over the
+-- "Price change over" days and the last 14 days from the value history.
+local goldRow = { isGold = true }
+local function GoldInView()
+    local o = db()
+    if not o.liquidGold or o.cat ~= "all" or o.view ~= "all" then return false end
+    return searchText == "" or ("gold"):find(searchText, 1, true) ~= nil
+end
+local function UpdateGoldRow()
+    local o, g = db(), P.Gold()
+    goldRow.value = g
+    local sess = o.session
+    if sess and sess.g == nil then sess.g = g end          -- session from before gold was tracked
+    local base = sess and sess.g
+    goldRow.gain = base and (g - base) or nil
+    goldRow.pct = base and base > 0 and (g - base) / base * 100 or nil
+    local back = SnapAt(time() - (tonumber(o.changeDays) or 7) * DAY)
+    goldRow.d7 = back and back.g and back.g > 0 and (g - back.g) / back.g * 100 or nil
+    local series = {}
+    for i = 1, SPARK_DAYS do
+        local snap = SnapAt(time() - (SPARK_DAYS - i) * DAY)
+        series[i] = (i == SPARK_DAYS) and g or (snap and snap.g)
+    end
+    goldRow.series = series
 end
 
 local function PaintCards()
@@ -812,6 +842,10 @@ local function Paint()
         end
     end
     if P.PaintCats then P.PaintCats() end
+    if GoldInView() then
+        UpdateGoldRow()
+        table.insert(display, 1, goldRow)
+    end
     PaintRows()
     PaintStatus()
 end
@@ -825,7 +859,34 @@ function PaintRows()
     for i, line in ipairs(rows) do
         local r = display[i + offset]
         line.r = r
-        if r then
+        if r and r.isGold then
+            line.id = nil
+            line.icon:SetTexture(133784)              -- a gold coin
+            line.icon:Show()
+            line.cells.item:SetText("|cffffd200Gold|r |cff999999on your characters|r")
+            line.star:SetText("")
+            line.cells.held:SetText("")
+            line.cells.avg:SetText("")
+            line.cells.net:SetText("")
+            line.cells.value:SetText(ns.Money(r.value or 0))
+            line.cells.pct:SetText(Pct(r.pct))
+            line.cells.d7:SetText(Pct(r.d7))
+            line.cells.since:SetText("")
+            local card = line.card
+            card.value:SetText(Gain(r.gain and math.floor(r.gain + 0.5)))
+            if r.gain and r.gain > 0 then
+                card.tint:SetColorTexture(0.3, 1, 0.3, 0.13); W.SetBorder(card, 0.4, 1, 0.4, 0.45)
+            elseif r.gain and r.gain < 0 then
+                card.tint:SetColorTexture(1, 0.25, 0.25, 0.13); W.SetBorder(card, 1, 0.4, 0.4, 0.45)
+            else
+                card.tint:SetColorTexture(0, 0, 0, 0); W.SetBorder(card, 1, 1, 1, 0.08)
+            end
+            PaintSparkSeries(line.spark, r.series)
+            line.spark:Show()
+            line.mark:Hide()
+            line:SetAlpha(1)
+            line:Show()
+        elseif r then
             local id = r.id
             line.id = id
             line.icon:SetTexture(C_Item.GetItemIconByID(id) or 134400)
@@ -1047,9 +1108,38 @@ local function OpenMenu(id)
 end
 P.OpenMenu = OpenMenu
 
+local function GoldTooltip(line)
+    GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Gold on your characters", 1, 0.82, 0)
+    local stock = Inventory()
+    local excluded, list = db().exclude, {}
+    local myName = UnitName("player")
+    for key, c in pairs(stock.chars or {}) do
+        if not excluded[key] then
+            local me = c.name == myName and (key == UnitGUID("player") or (c.full or key):find("^" .. myName .. "%-") ~= nil)
+            local m = me and GetMoney() or c.money or 0
+            if m > 0 then list[#list + 1] = { c = c, m = m, me = me } end
+        end
+    end
+    table.sort(list, function(a, b) return a.m > b.m end)
+    for i = 1, math.min(10, #list) do
+        local e = list[i]
+        GameTooltip:AddDoubleLine(ns.ClassColored(e.c.name or "?", e.c.class) .. (e.me and " |cff888888(live)|r" or ""),
+            ns.Money(e.m), 1, 1, 1, 1, 1, 1)
+    end
+    if #list > 10 then GameTooltip:AddLine(("+%d more characters"):format(#list - 10), 0.6, 0.6, 0.6) end
+    local r = line.r
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine("Total", ns.Money(r.value or 0), 0.8, 0.8, 0.8, 1, 1, 1)
+    if r.gain then GameTooltip:AddDoubleLine("Since this session started", Gain(r.gain), 0.8, 0.8, 0.8, 1, 1, 1) end
+    GameTooltip:AddLine("Other characters: the amount saved when you last logged them out (Syndicator).", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
 local function RowTooltip(line)
     local r = line.r
     if not r then return end
+    if r.isGold then return GoldTooltip(line) end
     GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(r.id)
     GameTooltip:AddLine(" ")
@@ -1694,7 +1784,7 @@ ev:SetScript("OnEvent", function(_, event)
             -- value at the start of this session (for "Session:")
             Compute()
             local v = Totals()
-            db().session = { t = time(), v = v }
+            db().session = { t = time(), v = v, g = P.Gold() }
             P.Snapshot()
         end)
         C_Timer.NewTicker(60, function() P.Snapshot() end)

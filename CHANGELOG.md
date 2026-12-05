@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.34.0
+- Portfolio: gold has its own line on top of "All items" (gold coin icon) - value, gain since this session started (and in %), the change over the "Price change over" days and the last 14 days. Hover it for the gold of each counted character. Shown while "Gold on your characters" is on; from now on every AH scan remembers your gold too, so the bars and the change fill up over the next days.
+
 ## v1.33.3
 - Fix: the Portfolio list was empty since v1.33.1 (the new cache for the 14-day bars was used before it existed, so working out the list stopped at its first step).
 
