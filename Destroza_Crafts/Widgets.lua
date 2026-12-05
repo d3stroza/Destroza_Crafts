@@ -993,3 +993,39 @@ function W.ScrollArea(holder)
     end
     return area
 end
+
+-------------------------------------------------------------------------------
+-- Smart search (shared by every search box): every word you type must be in
+-- the text - in any order, as the start of a word ("rapid lib" finds "Libram
+-- of Rapidity") or, from 3 letters, anywhere in it. Case, colour codes and
+-- punctuation don't matter.
+--   local words = W.SearchWords(typed)        -- once per keystroke
+--   W.SearchMatch(words, W.SearchPrep(text))   -- nil = no match, else a score
+-- (higher = better: word starts count more than hits inside a word).
+-------------------------------------------------------------------------------
+function W.SearchPrep(text)
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
+    text = text:lower():gsub("[^%w]+", " ")
+    return " " .. text
+end
+
+function W.SearchWords(typed)
+    local words = {}
+    for w in W.SearchPrep(typed):gmatch("%S+") do words[#words + 1] = w end
+    return words
+end
+
+function W.SearchMatch(words, hay)
+    if not words or #words == 0 then return 0 end
+    local score = 0
+    for _, w in ipairs(words) do
+        if hay:find(" " .. w, 1, true) then
+            score = score + 2
+        elseif #w >= 3 and hay:find(w, 1, true) then
+            score = score + 1
+        else
+            return nil
+        end
+    end
+    return score
+end

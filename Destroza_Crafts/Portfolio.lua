@@ -476,6 +476,22 @@ local widgets = {}
 local display = {}
 local offset = 0
 local searchText = ""
+local searchWords = {}
+local searchHay = {}       -- [itemID] = prepared "name category" text for the smart search
+local CAT_NAME
+local function SearchHay(r)
+    local h = searchHay[r.id]
+    if h then return h end
+    local n = C_Item.GetItemNameByID(r.id)
+    if not n then return nil end
+    if not CAT_NAME then
+        CAT_NAME = {}
+        for _, c in ipairs(P.CATS or {}) do CAT_NAME[c.key] = c.name end
+    end
+    h = W.SearchPrep(n .. " " .. (CAT_NAME[r.cat] or ""))
+    searchHay[r.id] = h
+    return h
+end
 local spark = {}
 
 local COLS = {
@@ -537,8 +553,8 @@ local function InView(r)
         return false
     end
     if searchText ~= "" then
-        local n = C_Item.GetItemNameByID(r.id)
-        if not (n and n:lower():find(searchText, 1, true)) then return false end
+        local hay = SearchHay(r)
+        if not (hay and W.SearchMatch(searchWords, hay)) then return false end
     end
     return true
 end
@@ -658,7 +674,7 @@ local goldRow = { isGold = true }
 local function GoldInView()
     local o = db()
     if not o.liquidGold or o.cat ~= "all" or o.view ~= "all" then return false end
-    return searchText == "" or ("gold"):find(searchText, 1, true) ~= nil
+    return searchText == "" or W.SearchMatch(searchWords, " gold on your characters money") ~= nil
 end
 local function UpdateGoldRow()
     local o, g = db(), P.Gold()
@@ -1562,6 +1578,7 @@ local function BuildList()
         hintText:SetShown(t == "" and not self:HasFocus())
         clear:SetShown(t ~= "")
         searchText = t:lower()
+        searchWords = W.SearchWords(t)
         offset = 0
         Paint()
     end)

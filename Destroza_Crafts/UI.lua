@@ -278,19 +278,19 @@ end
 -- The rows the list shows: ns.results, narrowed by the search bar. Every word
 -- typed must appear in the item name (or the profession). The top pick,
 -- warnings and Check live keep using the full ns.results.
+local searchWords = {}
 local function VisibleList()
     local all = ns.results or {}
     if searchText == "" then return all end
-    local words = {}
-    for w in searchText:gmatch("%S+") do words[#words + 1] = w end
     local out = {}
     for _, row in ipairs(all) do
-        local hay = ((row.name or "") .. " " .. (row.prof and (row.prof.name or row.prof.short) or "")):lower()
-        local ok = true
-        for _, w in ipairs(words) do
-            if not hay:find(w, 1, true) then ok = false; break end
+        -- smart search (W.SearchMatch): name and profession, any word order, word starts
+        local hay = row.searchHay
+        if not hay then
+            hay = W.SearchPrep((row.name or "") .. " " .. (row.prof and (row.prof.name or row.prof.short) or ""))
+            if row.name then row.searchHay = hay end
         end
-        if ok then out[#out + 1] = row end
+        if W.SearchMatch(searchWords, hay) then out[#out + 1] = row end
     end
     return out
 end
@@ -1655,6 +1655,7 @@ local function BuildList(list)
         clear:SetShown(searchBox:GetText() ~= "")
         if t == searchText then return end
         searchText = t
+        searchWords = W.SearchWords(t)
         offset = 0
         Paint()
     end

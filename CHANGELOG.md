@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.35.0
+- Smart search in Portfolio and Profit Crafts: every word you type must be in the name, in any order, as the start of a word or (from 3 letters) anywhere in it - "rapid libram" finds "Libram of Rapidity". Case and punctuation don't matter. Portfolio also searches the category ("elixir" finds every elixir), Profit Crafts the profession.
+
 ## v1.34.0
 - Portfolio: gold has its own line on top of "All items" (gold coin icon) - value, gain since this session started (and in %), the change over the "Price change over" days and the last 14 days. Hover it for the gold of each counted character. Shown while "Gold on your characters" is on; from now on every AH scan remembers your gold too, so the bars and the change fill up over the next days.
 
