@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.35.1
+- Fix: Portfolio missed everything in your characters' banks. WoW Forever keeps the character bank in tabs (Syndicator: bankTabs), the old bank bags stay empty - so only bags counted (e.g. Runecloth 29 instead of 118). Bank tabs count now, for quantity, value, gain and the per-character tooltip.
+
 ## v1.35.0
 - Smart search in Portfolio and Profit Crafts: every word you type must be in the name, in any order, as the start of a word or (from 3 letters) anywhere in it - "rapid libram" finds "Libram of Rapidity". Case and punctuation don't matter. Portfolio also searches the category ("elixir" finds every elixir), Profit Crafts the profession.
 

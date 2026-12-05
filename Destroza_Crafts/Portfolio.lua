@@ -181,6 +181,19 @@ local function Inventory()
                             end
                         end
                     end
+                    -- WoW Forever keeps the character bank in tabs: bankTabs[tab].slots
+                    -- (the old "bank" bags stay empty there)
+                    if type(c.bankTabs) == "table" then
+                        for _, tab in pairs(c.bankTabs) do
+                            if type(tab) == "table" and type(tab.slots) == "table" then
+                                for _, it in pairs(tab.slots) do
+                                    if type(it) == "table" and it.itemID then
+                                        AddCount(items, it.itemID, key, "bank", it.itemCount or 1)
+                                    end
+                                end
+                            end
+                        end
+                    end
                 end
             end
         end
