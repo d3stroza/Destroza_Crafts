@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.32.0
+- Key bindings for every tab (Settings > Key Bindings > AddOns > Destroza Crafts): Profit Crafts, Skill-Up Crafts, Transmutes, Portfolio, Writs, plus open / close the window and the Skill-Up Mini-Tracker. A tab's key opens the window on that tab; pressed again while it shows, it closes the window.
+
 ## v1.31.1
 - Fix: Skill-Up route and Mini-Tracker took a rank step (trainer or Expert book) as done as soon as your skill was past it, e.g. Expert Cookbook at 127 with Cooking 130/150. A rank step now stays open until your max skill shows the new cap.
 

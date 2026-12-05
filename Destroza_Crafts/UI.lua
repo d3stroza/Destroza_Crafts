@@ -2149,3 +2149,27 @@ function ns.Toggle()
     if not frame then Build() end
     frame:SetShown(not frame:IsShown())
 end
+
+-- Key bindings (Settings > Key Bindings > AddOns > Destroza Crafts): one key
+-- per tab. The key opens the window on that tab; pressed again while that tab
+-- shows, it closes the window. Without a tab: open / close like the minimap button.
+BINDING_HEADER_DESTROZACRAFTS = "Destroza Crafts"
+BINDING_NAME_DESTROZACRAFTS_TOGGLE = "Open / close the window"
+BINDING_NAME_DESTROZACRAFTS_VENDOR = "Profit Crafts"
+BINDING_NAME_DESTROZACRAFTS_SKILL = "Skill-Up Crafts"
+BINDING_NAME_DESTROZACRAFTS_TRANSMUTE = "Transmutes"
+BINDING_NAME_DESTROZACRAFTS_BROKER = "Portfolio"
+BINDING_NAME_DESTROZACRAFTS_WRITS = "Writs"
+BINDING_NAME_DESTROZACRAFTS_TRACKER = "Skill-Up Mini-Tracker"
+
+function ns.OpenPage(key)
+    if not key then return ns.Toggle() end
+    if not frame then Build() end
+    if frame:IsShown() and ns.db.page == key then frame:Hide() return end
+    ns.db.page = key
+    if frame.PaintTabs then frame.PaintTabs() end
+    if frame:IsShown() then ns.ShowPage() else frame:Show() end
+end
+
+function DestrozaCrafts_Open(key) ns.OpenPage(key) end
+function DestrozaCrafts_Tracker() if ns.SUTracker then ns.SUTracker.Toggle() end end

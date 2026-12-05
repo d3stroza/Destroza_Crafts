@@ -1,0 +1,23 @@
+<Bindings>
+    <Binding name="DESTROZACRAFTS_TOGGLE" header="DESTROZACRAFTS" category="ADDONS">
+        DestrozaCrafts_Open()
+    </Binding>
+    <Binding name="DESTROZACRAFTS_VENDOR" category="ADDONS">
+        DestrozaCrafts_Open("vendor")
+    </Binding>
+    <Binding name="DESTROZACRAFTS_SKILL" category="ADDONS">
+        DestrozaCrafts_Open("skill")
+    </Binding>
+    <Binding name="DESTROZACRAFTS_TRANSMUTE" category="ADDONS">
+        DestrozaCrafts_Open("transmute")
+    </Binding>
+    <Binding name="DESTROZACRAFTS_BROKER" category="ADDONS">
+        DestrozaCrafts_Open("broker")
+    </Binding>
+    <Binding name="DESTROZACRAFTS_WRITS" category="ADDONS">
+        DestrozaCrafts_Open("writs")
+    </Binding>
+    <Binding name="DESTROZACRAFTS_TRACKER" category="ADDONS">
+        DestrozaCrafts_Tracker()
+    </Binding>
+</Bindings>
