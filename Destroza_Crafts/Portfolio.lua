@@ -311,6 +311,9 @@ local function DaysHeld(r)
     return (time() - r.since) / DAY
 end
 
+-- 14-day bars per item, filled by PaintSpark, emptied with every Compute
+local sparkCache = {}
+
 local function Compute()
     wipe(sparkCache)
     local stock, full = Inventory()
@@ -574,7 +577,6 @@ end
 
 -- 14-day bars: Naowh's series is worked out once per item until the next
 -- refresh (Compute), not again on every scroll step.
-local sparkCache = {}
 local function SparkSeries(id)
     local c = sparkCache[id]
     if c ~= nil then return c or nil end

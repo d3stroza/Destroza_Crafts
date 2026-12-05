@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.33.3
+- Fix: the Portfolio list was empty since v1.33.1 (the new cache for the 14-day bars was used before it existed, so working out the list stopped at its first step).
+
 ## v1.33.2
 - Skill-Up Crafts: a scroll step only repaints the visible rows too (the list, status line, warnings and footer stay as they are).
 
