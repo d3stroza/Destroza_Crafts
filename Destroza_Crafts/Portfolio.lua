@@ -312,6 +312,7 @@ local function DaysHeld(r)
 end
 
 local function Compute()
+    wipe(sparkCache)
     local stock, full = Inventory()
     local m = BuildModel()
     local o = db()
@@ -571,9 +572,24 @@ local function Rows()
     return display
 end
 
-local function PaintSpark(sp, id)
+-- 14-day bars: Naowh's series is worked out once per item until the next
+-- refresh (Compute), not again on every scroll step.
+local sparkCache = {}
+local function SparkSeries(id)
+    local c = sparkCache[id]
+    if c ~= nil then return c or nil end
     local h = History()
     local series = h and h.Series and h.Series(id, spark)
+    if series then
+        c = {}
+        for i = 1, SPARK_DAYS do c[i] = series[i] end
+    end
+    sparkCache[id] = c or false
+    return c
+end
+
+local function PaintSpark(sp, id)
+    local series = SparkSeries(id)
     local lo, hi
     if series then
         for i = 1, SPARK_DAYS do
@@ -780,6 +796,7 @@ local function PaintHeads()
 end
 
 local catCounts = {}
+local PaintRows, PaintStatus
 local function Paint()
     if not page or not page:IsShown() then return end
     local o = db()
@@ -793,6 +810,14 @@ local function Paint()
         end
     end
     if P.PaintCats then P.PaintCats() end
+    PaintRows()
+    PaintStatus()
+end
+
+-- Only the visible rows: what a scroll step needs (no filtering, sorting,
+-- inventory or card work).
+function PaintRows()
+    local o = db()
     local max = math.max(0, #display - #rows)
     offset = math.max(0, math.min(offset, max))
     for i, line in ipairs(rows) do
@@ -838,6 +863,10 @@ local function Paint()
             line:Hide()
         end
     end
+end
+
+function PaintStatus()
+    local o = db()
     -- status
     local m = BuildModel()
     local _, full = Inventory()
@@ -1506,7 +1535,12 @@ local function BuildList()
     body:SetPoint("TOPLEFT", 0, bodyY)
     body:SetPoint("BOTTOMRIGHT", 0, 0)
     body:EnableMouseWheel(true)
-    body:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; Paint() end)
+    body:SetScript("OnMouseWheel", function(_, d)
+        local before = offset
+        offset = offset - d * 3
+        if PaintRows then PaintRows() end
+        if offset ~= before and GameTooltip:IsShown() then GameTooltip:Hide() end
+    end)
     local count = math.floor((list.fixedHeight + bodyY) / ROW_H)
     rows = {}
     for i = 1, count do

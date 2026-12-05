@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.33.1
+- Portfolio: scrolling the table is smooth now. A scroll step only repaints the visible rows - before, every step filtered and sorted all items again, counted the categories, re-read the stock of every character and worked out each row's 14-day bars anew. The bars are now worked out once per item until the next refresh.
+
 ## v1.33.0
 - Portfolio: gold on your characters (liquid gold) now counts into the portfolio value - the live amount of the character you are on, the last saved amount of the other counted characters (Syndicator / EllesmereUI Bags). The value card shows it as "Gold". Switch: Show > "Gold on your characters" (on by default). Note: the value history jumps once by your gold.
 - Portfolio: the left sidebar scrolls when it doesn't fit (the character button at the bottom was cut off).
