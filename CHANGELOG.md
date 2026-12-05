@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.33.2
+- Skill-Up Crafts: a scroll step only repaints the visible rows too (the list, status line, warnings and footer stay as they are).
+
 ## v1.33.1
 - Portfolio: scrolling the table is smooth now. A scroll step only repaints the visible rows - before, every step filtered and sorted all items again, counted the categories, re-read the stock of every character and worked out each row's 14-day bars anew. The bars are now worked out once per item until the next refresh.
 

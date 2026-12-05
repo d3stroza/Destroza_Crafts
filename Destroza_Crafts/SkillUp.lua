@@ -1487,6 +1487,7 @@ SellTooltip = function(self)
     GameTooltip:Show()
 end
 
+local PaintRows
 local function Paint()
     if not page or not page:IsShown() then return end
     local route = SU.route
@@ -1497,6 +1498,25 @@ local function Paint()
         end
     end
     for _, s in ipairs(route and route.steps or {}) do display[#display + 1] = s end
+    PaintRows()
+    status:SetText(StatusText())
+    PaintWarnings()
+    if route then
+        foot.spent:SetValue(ns.MoneyTone(route.spent, "cost"))
+        foot.learn:SetValue(ns.MoneyTone(route.learnSpent, "cost"))
+        foot.back:SetValue(route.returned > 0 and ns.MoneyTone(route.returned, "gain") or "|cff7777770|r")
+        foot.net:SetValue(ns.MoneyNet(route.net))
+        foot.net:Tint(route.net > 0 and "cost" or route.net < 0 and "gain" or nil)
+        foot.net.label:SetText(route.net > 0 and "NET COST" or route.net < 0 and "NET PROFIT" or "NET")
+        foot.crafts:SetValue(("|cffffffff%d|r"):format(route.crafts))
+    end
+    emptyText:SetShown(#display == 0)
+end
+
+-- Only the visible rows: what a scroll step needs (the list, the status,
+-- the warnings and the footer stay as they are).
+function PaintRows()
+    if not page or not page:IsShown() then return end
     local maxOff = math.max(0, #display - #rows)
     offset = math.max(0, math.min(offset, maxOff))
     local myLive = ns.Skill(SU.profID)
@@ -1618,18 +1638,6 @@ local function Paint()
             end
         end
     end
-    status:SetText(StatusText())
-    PaintWarnings()
-    if route then
-        foot.spent:SetValue(ns.MoneyTone(route.spent, "cost"))
-        foot.learn:SetValue(ns.MoneyTone(route.learnSpent, "cost"))
-        foot.back:SetValue(route.returned > 0 and ns.MoneyTone(route.returned, "gain") or "|cff7777770|r")
-        foot.net:SetValue(ns.MoneyNet(route.net))
-        foot.net:Tint(route.net > 0 and "cost" or route.net < 0 and "gain" or nil)
-        foot.net.label:SetText(route.net > 0 and "NET COST" or route.net < 0 and "NET PROFIT" or "NET")
-        foot.crafts:SetValue(("|cffffffff%d|r"):format(route.crafts))
-    end
-    emptyText:SetShown(#display == 0)
 end
 
 -- The route is planned only on "Plan Route" (and after deliberate route
@@ -2194,7 +2202,7 @@ local function BuildList(list)
     body:SetPoint("TOPLEFT", 0, -52)
     body:SetPoint("BOTTOMRIGHT", 0, 84)
     body:EnableMouseWheel(true)
-    body:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; Paint() end)
+    body:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; PaintRows() end)
 
     local count = math.floor((list.fixedHeight - 52 - 86) / ROW_H)
 
