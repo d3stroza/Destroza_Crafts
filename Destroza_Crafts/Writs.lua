@@ -672,14 +672,16 @@ function WR.CrateOverview()
             if Have(crate) == 0 then
                 local each, _, n = ns.BuyPrice(crate)
                 crateCost, crateBuy, row.listed = each, 1, n
+                row.crateEach = each
             else
                 row.inBags = true
             end
             for _, b in ipairs(bundles) do
                 local item, need = b[1], b[2]
                 local buy = math.max(0, need - Have(item))
-                local each = buy > 0 and ns.BuyPrice(item) or 0
-                local fill = { item = item, need = need, buy = buy, cost = each and each * buy }
+                local each = ns.BuyPrice(item)
+                local fill = { item = item, need = need, buy = buy, each = each,
+                    cost = buy == 0 and 0 or each and each * buy }
                 row.fills[#row.fills + 1] = fill
                 if fill.cost and (not row.fill or fill.cost < row.fill.cost) then row.fill = fill end
             end
@@ -699,6 +701,21 @@ function WR.CrateOverview()
         return a.crate < b.crate
     end)
     return out
+end
+
+-- How many of a crate (with its cheapest filling) reach a Favor total:
+-- counted from the Favor you have when it is known, the bags used first (option).
+function WR.CratesFor(row, want)
+    local have = WR.Favor()
+    local gain = math.max(0, (want or 0) - (have or 0))
+    local n = math.ceil(gain / row.favor)
+    local useBags = db().useBags
+    local crateBuy = math.max(0, n - (useBags and Count(row.crate) or 0))
+    local itemBuy = row.item and math.max(0, n * row.need - (useBags and Count(row.item) or 0)) or 0
+    local each = row.fill and row.fill.each
+    local cost = (row.crateEach and each) and (crateBuy * row.crateEach + itemBuy * each) or nil
+    return { crate = row.crate, item = row.item, n = n, crateBuy = crateBuy, itemBuy = itemBuy,
+        cost = cost, back = n * row.silver, have = have }
 end
 
 -------------------------------------------------------------------------------
@@ -900,21 +917,6 @@ function WR.ShopRep(plan)
         if not c.own then shop.AddItem(c.id, 1); n = n + 1 end
         if c.buyItems and c.buyItems > 0 and c.how ~= "craft" then shop.AddItem(c.info.item, c.buyItems); n = n + 1 end
     end
-    print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
-end
-
-function WR.ShopFavor(plan)
-    local nf = Naowh()
-    local shop = nf and nf.Professions and nf.Professions.Shopping
-    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
-    local crates, items = {}, {}
-    for _, row in ipairs(plan.picks) do
-        if row.crateBuy > 0 then crates[row.crate] = (crates[row.crate] or 0) + row.crateBuy end
-        if row.itemBuy > 0 then items[row.item] = (items[row.item] or 0) + row.itemBuy end
-    end
-    local n = 0
-    for id, q in pairs(crates) do shop.AddItem(id, q); n = n + 1 end
-    for id, q in pairs(items) do shop.AddItem(id, q); n = n + 1 end
     print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
 end
 

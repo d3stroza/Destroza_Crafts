@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.37.0
+- Writs, Merchant's Favor: clicking a crate opens a small window instead of adding it straight away. "One crate on the Shopping List", or type the Favor you want in total and it works out how many crates (with their cheapest filling) get you there, counted from the Favor you have and minus what is in your bags. It warns when the AH lists fewer crates than that. The last total is remembered.
+
 ## v1.36.0
 - Writs, Merchant's Favor: instead of a plan that picked one crate, an overview of every Waylaid Crate, sorted by what its Favor costs: crate and cheapest filling minus the silver back, per Favor. Crates without an AH price go to the bottom. The tooltip lists every filling with its cost; a click puts the crate and its cheapest filling on Naowh's Shopping List.
 - Writs, Merchant's Favor: the sidebar only shows "Use what's in my bags". Target, flight and stop options, coin pouches, crafting, Diplomat, Frequent Flier and the route are for writs and stay on the Reputation goal.

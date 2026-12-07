@@ -477,7 +477,7 @@ local function Paint()
             foot.hint:SetText("Click a writ: marker on its customer   Shift-click: link")
         else
             foot.hint:SetPoint("BOTTOMLEFT", foot.start, "BOTTOMLEFT", 0, 9)
-            foot.hint:SetText("Click a crate: it and its filling on Naowh's Shopping List   Shift-click: link")
+            foot.hint:SetText("Click a crate: Shopping List options   Shift-click: link")
         end
     end
 end
@@ -520,7 +520,7 @@ local function RowTooltip(line)
             local c = f == d.fill and 1 or 0.75
             GameTooltip:AddDoubleLine(name, cost, c, c, c, 1, 1, 1)
         end
-        GameTooltip:AddLine("Click: crate and cheapest filling on Naowh's Shopping List", 0.6, 0.8, 1)
+        GameTooltip:AddLine("Click: put it on Naowh's Shopping List - one, or enough for your Favor", 0.6, 0.8, 1)
         if d.guess then GameTooltip:AddLine("Favor from the crate's tier and quality - learned when you hand one in.", 0.8, 0.8, 0.8, true) end
     else
         GameTooltip:SetItemByID(d.id)
@@ -717,6 +717,99 @@ local function Card(parent, i, x, w)
     cards[i] = c
 end
 
+-------------------------------------------------------------------------------
+-- Crate popup (Merchant's Favor): one crate, or as many as a Favor total needs
+-------------------------------------------------------------------------------
+local cratePop
+local function Shop(t)
+    local nf = ns.Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
+    local n = 0
+    if t.crateBuy > 0 then shop.AddItem(t.crate, t.crateBuy); n = n + 1 end
+    if t.item and t.itemBuy > 0 then shop.AddItem(t.item, t.itemBuy); n = n + 1 end
+    print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
+end
+
+local function OpenCrate(row)
+    if W.JustClosed() then return end
+    local f = cratePop
+    if not f then
+        f = CreateFrame("Frame", "DestrozaCraftsCratePop", UIParent)
+        f:SetFrameStrata("TOOLTIP")
+        f:SetSize(260, 150)
+        W.Skin(f, 0.97, 0.15)
+        f:EnableMouse(true)
+        f:Hide()
+        W.CloseOnOutsideClick(f)
+        tinsert(UISpecialFrames, "DestrozaCraftsCratePop")
+        f.title = W.Text(f, 11, 1)
+        f.title:SetPoint("TOPLEFT", 10, -8)
+        f.title:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+        f.title:SetWordWrap(false)
+        f.one = W.Button(f, "One crate on the Shopping List", 240, 22, function()
+            Shop(WR.CratesFor(f.row, (WR.Favor() or 0) + f.row.favor))
+            f:Hide()
+        end, "The crate and its cheapest filling (what is not in your bags, with that option on).")
+        f.one:SetPoint("TOPLEFT", 10, -28)
+        local label = W.Text(f, 11, 0.85)
+        label:SetPoint("TOPLEFT", 10, -62)
+        label:SetText("Favor I want in total")
+        f.box = CreateFrame("EditBox", nil, f)
+        f.box:SetSize(70, 22)
+        f.box:SetAutoFocus(false)
+        f.box:SetNumeric(true)
+        f.box:SetFont(W.FontPath(), 12, "")
+        f.box:SetTextInsets(6, 6, 0, 0)
+        W.Skin(f.box, 0.6, 0.2, 0, 0, 0)
+        f.box:SetPoint("TOPRIGHT", -10, -57)
+        f.info = W.Text(f, 10, 0.75)
+        f.info:SetPoint("TOPLEFT", 10, -84)
+        f.info:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+        f.info:SetJustifyH("LEFT")
+        f.add = W.Button(f, "Add", 240, 22, function()
+            local want = tonumber(f.box:GetText())
+            if not want then return end
+            db().favorWant = want
+            Shop(WR.CratesFor(f.row, want))
+            f:Hide()
+        end)
+        f.add:SetPoint("BOTTOMLEFT", 10, 10)
+        function f.Update()
+            local want = tonumber(f.box:GetText())
+            local have = WR.Favor()
+            local lines = { have and ("You have |cffffffff%d|r Favor."):format(have)
+                or "|cffff8040Your Favor is unknown: counted from 0.|r" }
+            if want then
+                local t = WR.CratesFor(f.row, want)
+                lines[#lines + 1] = ("%d crates (%d to buy, %d fillings to buy)  cost %s"):format(t.n, t.crateBuy, t.itemBuy,
+                    t.cost and ns.Money(t.cost) or "?")
+                if f.row.listed and t.crateBuy > f.row.listed then
+                    lines[#lines + 1] = ("|cffff8040Only %d listed on the AH.|r"):format(f.row.listed)
+                end
+                f.add.text:SetText(t.n > 0 and ("Add %d crates"):format(t.n) or "You have enough")
+                f.add:SetEnabled(t.n > 0)
+            else
+                f.add.text:SetText("Type a Favor total")
+                f.add:SetEnabled(false)
+            end
+            f.add:SetAlpha(f.add:IsEnabled() and 1 or 0.45)
+            f.info:SetText(table.concat(lines, "\n"))
+        end
+        f.box:SetScript("OnTextChanged", function() f.Update() end)
+        f.box:SetScript("OnEnterPressed", function() f.add:Click() end)
+        f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+        cratePop = f
+    end
+    f.row = row
+    f.title:SetText(WR.Name(row.crate))
+    f.box:SetText(db().favorWant and tostring(db().favorWant) or "")
+    f.Update()
+    W.AtCursor(f)
+    f:Show()
+    f.box:SetFocus()
+end
+
 local function BuildList(list)
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
@@ -809,7 +902,7 @@ local function BuildList(list)
                 return
             end
             if db().goal == "favor" then
-                WR.ShopFavor({ picks = { d } })
+                OpenCrate(d)
             elseif d.info then
                 if not Marker({ npc = d.info.npc, map = d.info.map, x = d.info.x, y = d.info.y, text = d.info.npc }) then
                     print(TAG .. "the customer's spot isn't known yet - accept the writ, its map pin is saved.")
