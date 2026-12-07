@@ -406,8 +406,13 @@ end
 
 -- Gold on the counted characters (liquid gold): the saved amount of each
 -- (Syndicator / EllesmereUI Bags), the live amount of the one you are on.
+-- WoW Forever: characters have a surname and Syndicator keys them by the
+-- ruleset ("Name Surname-Ruleset"), not by "Name-Realm" - ask Syndicator first.
 local function IsMe(key, c)
     if key == UnitGUID("player") then return true end
+    local syn = _G.Syndicator and _G.Syndicator.API
+    local cur = syn and syn.GetCurrentCharacter and syn.GetCurrentCharacter()
+    if cur then return key == cur end
     local name, realm = UnitName("player"), GetNormalizedRealmName and GetNormalizedRealmName()
     return key == (name .. "-" .. (realm or "")) or (c.full and c.full == name .. "-" .. (realm or ""))
 end
@@ -1142,13 +1147,17 @@ local function GoldTooltip(line)
     GameTooltip:AddLine("Gold on your characters", 1, 0.82, 0)
     local stock = Inventory()
     local excluded, list = db().exclude, {}
-    local myName = UnitName("player")
+    local found = false
     for key, c in pairs(stock.chars or {}) do
         if not excluded[key] then
-            local me = c.name == myName and (key == UnitGUID("player") or (c.full or key):find("^" .. myName .. "%-") ~= nil)
+            local me = IsMe(key, c)
+            if me then found = true end
             local m = me and GetMoney() or c.money or 0
             if m > 0 then list[#list + 1] = { c = c, m = m, me = me } end
         end
+    end
+    if not found and (GetMoney() or 0) > 0 then
+        list[#list + 1] = { c = { name = UnitName("player"), class = select(2, UnitClass("player")) }, m = GetMoney(), me = true }
     end
     table.sort(list, function(a, b) return a.m > b.m end)
     for i = 1, math.min(10, #list) do

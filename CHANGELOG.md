@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.35.2
+- Portfolio: liquid gold counted the character you are on twice. WoW Forever keys characters as "Name Surname-Ruleset", so the live character was not recognised and its gold was added on top of its saved amount. Now asks Syndicator which character is live; the gold tooltip marks it "(live)" and matches the total.
+
 ## v1.35.1
 - Fix: Portfolio missed everything in your characters' banks. WoW Forever keeps the character bank in tabs (Syndicator: bankTabs), the old bank bags stay empty - so only bags counted (e.g. Runecloth 29 instead of 118). Bank tabs count now, for quantity, value, gain and the per-character tooltip.
 
