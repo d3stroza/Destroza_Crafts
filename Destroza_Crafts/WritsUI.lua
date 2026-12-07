@@ -105,7 +105,7 @@ local function BuildRepRoute(plan)
     for _, c in ipairs(plan.picks) do
         if not c.own then buy[#buy + 1] = { id = c.id, n = 1, writ = true } end
         if c.buyItems and c.buyItems > 0 then
-            buy[#buy + 1] = { id = c.info.item, n = (c.info.count or 1) }
+            buy[#buy + 1] = { id = c.info.item, n = math.max(1, c.info.count or 1) }
         end
     end
     if #buy > 0 then
@@ -440,7 +440,7 @@ local function Paint()
                 cc.zone:SetText(info.map and WR.ZoneName(info.map) or "|cff777777-|r")
                 cc.rep:SetText((d.repGuess and "|cffbbbbbb~|r" or "") .. d.rep)
                 cc.writ:SetText(d.own and "|cff40ff40yours|r" or ns.MoneyTone(d.writCost, "cost"))
-                local need = info.count or 1
+                local need = math.max(1, info.count or 1)
                 local itemName = info.item and WR.Name(info.item) or "?"
                 if d.itemCost == 0 then cc.item:SetText("|cff40ff40bags|r")
                 else cc.item:SetText(ns.MoneyTone(d.itemCost, "cost") .. (d.how == "craft" and " |cffbbbbbbC|r" or "")) end

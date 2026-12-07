@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.35.3
+- Writs: the requested item was counted as free. QuestieDB for Forever stores 0 as the item count of writ quests, which read as "needs nothing" and showed "bags" at no cost. A writ now asks for at least one item, so its price is taken off the net.
+
 ## v1.35.2
 - Portfolio: liquid gold counted the character you are on twice. WoW Forever keys characters as "Name Surname-Ruleset", so the live character was not recognised and its gold was added on top of its saved amount. Now asks Syndicator which character is live; the gold tooltip marks it "(live)" and matches the total.
 

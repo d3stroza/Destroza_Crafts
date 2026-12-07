@@ -122,7 +122,8 @@ local function FromQuestie(writ)
     local obj = SafeGet(lib.Quest, quest, "objectives")
     if type(obj) == "table" and type(obj[3]) == "table" then
         for _, o in ipairs(obj[3]) do
-            if o[1] ~= writ then out.item, out.count = o[1], o[3] or 1 end
+            -- QuestieDB for Forever has 0 as the count of writ objectives: unknown, so 1
+            if o[1] ~= writ then out.item, out.count = o[1], math.max(1, tonumber(o[3]) or 1) end
         end
     end
     local rep = SafeGet(lib.Quest, quest, "reputationReward")
@@ -350,6 +351,7 @@ end
 
 function WR.ItemCost(item, need, useBags)
     if not item then return nil end
+    need = math.max(1, tonumber(need) or 1)
     local have = useBags and Count(item) or 0
     local buy = math.max(0, need - have)
     if buy == 0 then return 0, 0, "bags" end
@@ -377,7 +379,7 @@ function WR.Candidates()
             why.done = why.done + 1
         else
             local own = Count(id) > 0 or logged[id]
-            local need = info.count or 1
+            local need = math.max(1, info.count or 1)
             local itemCost, buyItems, how = WR.ItemCost(info.item, need, s.useBags)
             local writCost, listed = 0, nil
             if not own then

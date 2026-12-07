@@ -2,7 +2,7 @@
 ## Title: |cff0cd29fDestroza|r Crafts
 ## Notes: Profession helper for WoW Forever: profitable vendor crafts, skill-up plans, transmutes, a portfolio of everything you own and writs - priced from Naowh Forever's auction scan and merchant prices.
 ## Author: Gerrit
-## Version: 1.35.2
+## Version: 1.35.3
 ## SavedVariables: Destroza_VendorCraftsDB
 ## SavedVariablesPerCharacter: Destroza_VendorCraftsCharDB
 ## IconTexture: Interface\AddOns\Destroza_Crafts\media\icon
