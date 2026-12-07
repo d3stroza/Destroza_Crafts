@@ -751,19 +751,23 @@ function WR.Standing()
     end
 end
 
+-- Merchant's Favor is currency 3402 on Forever. Asked by ID: the currency
+-- list only names what is under an open header. The list stays a fallback.
+local FAVOR_CURRENCY = 3402
 function WR.Favor()
     if not C_CurrencyInfo then return end
+    for _, id in ipairs({ db().favorCurrency or FAVOR_CURRENCY, FAVOR_CURRENCY }) do
+        local info = C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(id)
+        if info and info.name and info.name ~= "" then return info.quantity or 0 end
+    end
     local size = C_CurrencyInfo.GetCurrencyListSize and C_CurrencyInfo.GetCurrencyListSize() or 0
     for i = 1, size do
         local info = C_CurrencyInfo.GetCurrencyListInfo(i)
         if info and info.name == "Merchant's Favor" then
-            db().favorCurrency = info.currencyTypesID or db().favorCurrency
+            db().favorCurrency = info.currencyID or info.currencyTypesID or db().favorCurrency
             return info.quantity
         end
     end
-    local id = db().favorCurrency
-    local info = id and C_CurrencyInfo.GetCurrencyInfo(id)
-    return info and info.quantity
 end
 
 function WR.Clerk()

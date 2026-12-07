@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.37.1
+- Writs: your Merchant's Favor showed "?". It was only looked for in the currency list, which names nothing under a closed header; it is now read by its currency ID (3402). The crate window counts from it, so a Favor total plans only what is missing.
+
 ## v1.37.0
 - Writs, Merchant's Favor: clicking a crate opens a small window instead of adding it straight away. "One crate on the Shopping List", or type the Favor you want in total and it works out how many crates (with their cheapest filling) get you there, counted from the Favor you have and minus what is in your bags. It warns when the AH lists fewer crates than that. The last total is remembered.
 
