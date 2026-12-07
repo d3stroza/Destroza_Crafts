@@ -104,7 +104,7 @@ local DEFAULTS = {
         topBy = "pct", topMin = 10000,
         realRange = "30d",
         showNoBasis = true, showNoPrice = false, showJunk = false,
-        slowDays = 7, rebuyPct = 0,
+        sellPct = 15, rebuyPct = 0,
         changeDays = 7,      -- the price change column looks back this many days (1-13)
         alarm = true, alarmPct = 10, sound = true,
         liquidGold = true,   -- the gold on the counted characters counts into the value

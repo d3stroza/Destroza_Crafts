@@ -319,6 +319,33 @@ local function Sellable(id)
     return true, quality
 end
 
+-- Consider selling: the AH price is well over the item's own 14-day average
+-- (Naowh's daily medians, 5+ days of them), enough are listed for the price
+-- to be real, and an item you bought would sell over what it cost you.
+-- r.extra = gold over the average for your whole stack, after the 5% cut.
+local SELL_MIN_DAYS, SELL_MIN_LISTED, sellSeries = 5, 3, {}
+local function SellSignal(r, h, o)
+    if not (h and h.Average) then return end
+    local avg, days = h.Average(r.id, 14)
+    if not (avg and avg > 0 and (days or 0) >= SELL_MIN_DAYS) then return end
+    if r.listed and r.listed < SELL_MIN_LISTED then return end
+    local above = (r.price - avg) / avg * 100
+    if above < (o.sellPct or 15) then return end
+    if r.avg and not (r.net and r.net > r.avg) then return end
+    r.sell, r.above, r.avg14 = true, above, avg
+    r.extra = (r.price - avg) * r.held * 0.95
+    if h.Series then
+        local series = h.Series(r.id, sellSeries)
+        local last, prev
+        for i = #series, 1, -1 do
+            if series[i] then
+                if not last then last = series[i] else prev = series[i]; break end
+            end
+        end
+        if last and prev then r.trend = last > prev and "rising" or last < prev and "turning" or nil end
+    end
+end
+
 local function DaysHeld(r)
     if not r.since then return 0 end
     return (time() - r.since) / DAY
@@ -379,13 +406,7 @@ local function Compute()
         r.cat = cat
         local h = History()
         r.d7 = h and h.Change and h.Change(id, ChangeDays()) or nil
-        if held > 0 then
-            local days = DaysHeld(r)
-            if days >= (o.slowDays or 7) then
-                if r.pct then r.slow = r.pct <= 0
-                else r.slow = ((h and h.Change and h.Change(id, 7)) or 0) <= 0 end
-            end
-        end
+        if held > 0 and price then SellSignal(r, h, o) end
         all[#all + 1] = r
         byID[id] = r
         return r
@@ -553,6 +574,13 @@ local function Days(d)
     return math.floor(d) .. "d"
 end
 
+-- ^ still rising (today over the day before), v turning (back down from a high)
+local function TrendMark(r)
+    if r.trend == "rising" then return "|cff40ff40^|r " end
+    if r.trend == "turning" then return "|cffff9933v|r " end
+    return ""
+end
+
 local function InView(r)
     local o = db()
     local v = o.view
@@ -560,10 +588,10 @@ local function InView(r)
         if not r.rebuy then return false end
     else
         if r.gone then return false end
-        if r.hiddenNoBasis and v ~= "slow" then return false end
+        if r.hiddenNoBasis and v ~= "sell" then return false end
         if v == "gainers" and not (r.gain and r.gain > 0) then return false end
         if v == "losers" and not (r.gain and r.gain < 0) then return false end
-        if v == "slow" and not r.slow then return false end
+        if v == "sell" and not (r.sell and not r.ignored) then return false end
     end
     if o.cat == "fav" then
         if not o.fav[r.id] then return false end
@@ -587,9 +615,13 @@ local SORTERS = {
     pct = function(r) return r.pct end,
     d7 = function(r) return r.d7 end,
     since = function(r) return r.since and -r.since end,
+    extra = function(r) return r.extra end,
 }
 
 local function Rows()
+    local o0 = db()
+    if o0.view == "slow" then o0.view = "sell" end   -- Slow movers became Consider selling (v1.38.0)
+    o0.slowDays = nil
     wipe(display)
     for _, r in ipairs(all) do if InView(r) then display[#display + 1] = r end end
     local o = db()
@@ -802,26 +834,27 @@ local function PaintCards()
     rc:Tint(profit > 0 and "gain" or profit < 0 and "cost" or nil)
     cards.value:Tint(gain > 0 and "gain" or gain < 0 and "cost" or nil)
 
-    -- 5: slow movers
-    local slow = Top(function(r) return r.slow and r.held > 0 and not r.ignored end, "since", false, 4)
+    -- 5: consider selling
+    local function Sell(r) return r.sell and r.held > 0 and not r.ignored end
+    local top = Top(Sell, "extra", true, 4)
     local count = 0
-    for _, r in ipairs(all) do if r.slow and r.held > 0 and not r.ignored then count = count + 1 end end
-    local sc = cards.slow
-    sc.sub:SetText(("%d items, %d+ days"):format(count, o.slowDays or 7))
+    for _, r in ipairs(all) do if Sell(r) then count = count + 1 end end
+    local sc = cards.sell
+    sc.sub:SetText(("%d items, +%d%%"):format(count, o.sellPct or 15))
     for i, line in ipairs(sc.lines) do
-        local r = slow[i]
+        local r = top[i]
         if r then
             line.id = r.id
             line.icon:SetTexture(C_Item.GetItemIconByID(r.id) or 134400)
             line.name:SetText(C_Item.GetItemNameByID(r.id) or "...")
-            line.val:SetText(Days(DaysHeld(r)) .. "  " .. (r.pct and Pct(r.pct) or Pct(r.d7)))
+            line.val:SetText(TrendMark(r) .. Pct(r.above))
             line:Show()
         else
             line.id = nil
             line:Hide()
         end
     end
-    sc.empty:SetText(count == 0 and "Nothing lies around for long." or "")
+    sc.empty:SetText(count == 0 and "Nothing is over its usual price." or "")
 end
 
 local colTint
@@ -929,7 +962,7 @@ function PaintRows()
             local col = r.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[r.quality]
             local tags = ""
             if r.rebuy then tags = tags .. "  |cff40c0ffREBUY|r" end
-            if r.slow then tags = tags .. "  |cffff9933SLOW|r" end
+            if r.sell and not r.ignored then tags = tags .. "  |cffffd200SELL|r" end
             if r.ignored then tags = tags .. "  |cff888888IGNORED|r" end
             line.cells.item:SetText((col and col.hex or "|cffffffff") .. (name or "...") .. "|r" .. tags)
             line.star:SetText(o.fav[id] and "|cffffd200*|r" or "|cff444444*|r")
@@ -980,8 +1013,8 @@ function PaintStatus()
             hint = "No favorites yet.\nClick an item's star (or right-click > Add to favorites)."
         elseif o.view == "rebuy" then
             hint = "Nothing is below what you paid on average right now."
-        elseif o.view == "slow" then
-            hint = "No slow movers: nothing has been lying around for " .. (o.slowDays or 7) .. "+ days without gaining."
+        elseif o.view == "sell" then
+            hint = ("Nothing to sell: no item you hold is %d%%+ over its 14-day average (and over what you paid)."):format(o.sellPct or 15)
         elseif not ns.ScanAge() then
             hint = "No AH scan yet - scan the auction house with Naowh."
         elseif searchText ~= "" then
@@ -1132,7 +1165,7 @@ local function MenuItems(id)
         end },
         { text = "Reset held time", disabled = not (r and r.held > 0), func = function()
             o.firstSeen[id] = time(); P.Refresh()
-        end, tip = "Counts the item as new in your stock from now on (takes it off the slow movers for a while)." },
+        end, tip = "Counts the item as new in your stock from now on (the Held column starts again)." },
     }
 end
 
@@ -1224,8 +1257,17 @@ local function RowTooltip(line)
         GameTooltip:AddLine(("REBUY: the AH price is below what you paid on average (%s)."):format(ns.Money(r.lifeAvg)),
             0.25, 0.75, 1, true)
     end
-    if r.slow then
-        GameTooltip:AddLine(("SLOW: in stock for %s and not gaining."):format(Days(DaysHeld(r))), 1, 0.6, 0.2, true)
+    if r.sell then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("CONSIDER SELLING", 1, 0.82, 0)
+        GameTooltip:AddDoubleLine("14-day average", ns.Money(r.avg14), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Now over it", Pct(r.above), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Your stack over the average", Gain(math.floor(r.extra + 0.5)), 0.8, 0.8, 0.8, 1, 1, 1)
+        if r.trend == "rising" then
+            GameTooltip:AddLine("Still rising since yesterday - waiting can pay, but spikes fall back.", 0.25, 1, 0.25, true)
+        elseif r.trend == "turning" then
+            GameTooltip:AddLine("Falling again after a high - a good moment to sell.", 1, 0.6, 0.2, true)
+        end
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Right-click: menu (favorite, ignore, ...)   Star: favorite   Shift-click: link", 0.6, 0.8, 1)
@@ -1315,9 +1357,10 @@ local function BuildSidebar(side)
         function(v) db().favFirst = v; Paint() end, "Favorites stay on top of the list, whatever you sort by."), W.CHECK_ROW)
 
     Head("Signals")
-    Place(W.Slider(side, "Slow mover after", 3, 30, 1, function() return db().slowDays end,
-        function(v) db().slowDays = v; P.Refresh() end, function(v) return v .. " days" end,
-        "An item is a slow mover when it has been in your stock this long and isn't gaining (your gain, or Naowh's 7-day trend for items you didn't buy)."),
+    Place(W.Slider(side, "Consider selling at", 5, 50, 5, function() return db().sellPct or 15 end,
+        function(v) db().sellPct = v; P.Refresh() end, function(v) return "+" .. v .. "%" end,
+        "An item you hold goes on Consider selling when its AH price is this far over its own 14-day average "
+            .. "(5+ days of Naowh's prices, 3+ listed). An item you bought must also sell over what it cost you."),
         36)
     do
         -- dropdown: how many days the price change column looks back
@@ -1338,7 +1381,7 @@ local function BuildSidebar(side)
                 }
             end
             W.OpenMenu("Price change over", items)
-        end, "How many days the price change column (and the % of items you didn't buy in Slow movers) looks back. "
+        end, "How many days the price change column looks back. "
             .. "Naowh keeps two weeks of daily prices, so up to " .. MaxChangeDays() .. " days. "
             .. "If Naowh has no price on that exact day, the nearest later day counts.")
         btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
@@ -1544,15 +1587,27 @@ local function BuildList()
     real:SetScript("OnLeave", GameTooltip_Hide)
     cards.real = real
 
-    local slow = Card(cardRow, "SLOW MOVERS")
-    ItemLines(slow, 4, -26)
-    cards.slow = slow
-    local slowAll = W.Button(slow, "Show all", 70, 18, function()
-        db().view = "slow"; offset = 0; viewSeg:Update(); Paint()
-    end, "List every slow mover.")
-    slowAll:SetPoint("BOTTOMRIGHT", -8, 8)
+    local sell = Card(cardRow, "CONSIDER SELLING")
+    ItemLines(sell, 4, -26)
+    cards.sell = sell
+    local sellAll = W.Button(sell, "Show all", 70, 18, function()
+        local o = db()
+        o.view, o.sortKey, o.sortDesc = "sell", "extra", true
+        offset = 0; viewSeg:Update(); Paint()
+    end, "List everything to consider selling, most gold over the usual price first.")
+    sellAll:SetPoint("BOTTOMRIGHT", -8, 8)
+    sell:EnableMouse(true)
+    sell:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Consider selling", 1, 1, 1)
+        GameTooltip:AddLine("Items you hold whose AH price is well over their own 14-day average - and, if you bought them, "
+            .. "over what you paid. Sorted by how much gold your stack is worth over the average. "
+            .. "|cff40ff40^|r still rising, |cffff9933v|r falling again after a high.", 0.85, 0.85, 0.85, true)
+        GameTooltip:Show()
+    end)
+    sell:SetScript("OnLeave", GameTooltip_Hide)
 
-    local order = { v, win, lose, real, slow }
+    local order = { v, win, lose, real, sell }
     cardRow:SetScript("OnSizeChanged", function(self)
         local w = self:GetWidth() or 1000
         local gap = 6
@@ -1572,7 +1627,8 @@ local function BuildList()
         { text = "Losers", get = function() return db().view == "losers" end, set = function() db().view = "losers"; offset = 0; Paint() end },
         { text = "Rebuy", get = function() return db().view == "rebuy" end, set = function() db().view = "rebuy"; offset = 0; Paint() end,
           tip = "Items you bought before whose AH price is now below what you paid on average - also ones you don't own any more." },
-        { text = "Slow movers", get = function() return db().view == "slow" end, set = function() db().view = "slow"; offset = 0; Paint() end },
+        { text = "Consider selling", get = function() return db().view == "sell" end, set = function() db().view = "sell"; offset = 0; Paint() end,
+          tip = "Items you hold that sit well over their usual price - see the card above." },
     }, 22)
     viewSeg:SetPoint("TOPLEFT", 0, toolY)
     viewSeg:SetWidth(480)
