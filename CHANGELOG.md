@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.38.1
+- Portfolio: lag spikes and growing memory. Every refresh read Naowh's price history again for every item you hold (average, series and change - Naowh searches a long string per day for each), and Consider selling made that three reads per item. An item's 14 days are now read once per AH scan and shared by the price change column, Consider selling and the 14-day bars.
+- Portfolio: item names arriving (they come in bursts while the list loads) only repaint the list instead of working everything out again.
+
 ## v1.38.0
 - Portfolio: Slow movers is replaced by Consider selling. An item you hold is listed when its AH price is well over its own 14-day average (Naowh's daily medians, 5+ days of them, 3+ listed) and, if you bought it, sells over what it cost you after the cut. The card and the "Consider selling" view are sorted by how much gold your stack is worth over the average; ^ marks a price still rising, v one falling again after a high. Rows get a SELL tag and the tooltip shows the average, how far over it the price is and the trend.
 - Portfolio: "Consider selling at" slider (+5% to +50%, default +15%) replaces "Slow mover after".

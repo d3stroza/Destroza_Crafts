@@ -323,27 +323,64 @@ end
 -- (Naowh's daily medians, 5+ days of them), enough are listed for the price
 -- to be real, and an item you bought would sell over what it cost you.
 -- r.extra = gold over the average for your whole stack, after the 5% cut.
-local SELL_MIN_DAYS, SELL_MIN_LISTED, sellSeries = 5, 3, {}
-local function SellSignal(r, h, o)
-    if not (h and h.Average) then return end
-    local avg, days = h.Average(r.id, 14)
-    if not (avg and avg > 0 and (days or 0) >= SELL_MIN_DAYS) then return end
+-- Naowh keeps each day as one long string and searches it on every lookup, so
+-- an item's 14 days are read once per AH scan (one Series call) and kept here:
+-- the series, its average and the day count. Emptied when the scan changes.
+local histCache, histStamp, histTmp = {}, nil, {}
+local function Hist(id)
+    local nf = Naowh()
+    local stamp = nf and nf.AuctionScanTime and nf.AuctionScanTime()
+    if stamp ~= histStamp then wipe(histCache); histStamp = stamp end
+    local c = histCache[id]
+    if c ~= nil then return c or nil end
+    local h = History()
+    local series = h and h.Series and h.Series(id, histTmp)
+    if series then
+        c = {}
+        local sum, n = 0, 0
+        for i = 1, #series do
+            local v = series[i]
+            c[i] = v
+            if v then sum, n = sum + v, n + 1 end
+        end
+        c.days = n
+        c.avg = n > 0 and sum / n or nil
+    end
+    histCache[id] = c or false
+    return c
+end
+
+-- % change over `days`, as Naowh's History.Change: today's price against the
+-- first day found from `days` back towards today.
+local function HistChange(id, days)
+    local c = Hist(id)
+    local last = c and #c
+    local now = last and last > 0 and c[last]
+    if not now then return end
+    for back = days, 1, -1 do
+        local past = c[last - back]
+        if past and past > 0 then return (now - past) / past * 100 end
+    end
+end
+
+local SELL_MIN_DAYS, SELL_MIN_LISTED = 5, 3
+local function SellSignal(r, o)
+    local c = Hist(r.id)
+    local avg = c and c.avg
+    if not (avg and avg > 0 and c.days >= SELL_MIN_DAYS) then return end
     if r.listed and r.listed < SELL_MIN_LISTED then return end
     local above = (r.price - avg) / avg * 100
     if above < (o.sellPct or 15) then return end
     if r.avg and not (r.net and r.net > r.avg) then return end
     r.sell, r.above, r.avg14 = true, above, avg
     r.extra = (r.price - avg) * r.held * 0.95
-    if h.Series then
-        local series = h.Series(r.id, sellSeries)
-        local last, prev
-        for i = #series, 1, -1 do
-            if series[i] then
-                if not last then last = series[i] else prev = series[i]; break end
-            end
+    local last, prev
+    for i = #c, 1, -1 do
+        if c[i] then
+            if not last then last = c[i] else prev = c[i]; break end
         end
-        if last and prev then r.trend = last > prev and "rising" or last < prev and "turning" or nil end
     end
+    if last and prev then r.trend = last > prev and "rising" or last < prev and "turning" or nil end
 end
 
 local function DaysHeld(r)
@@ -351,11 +388,7 @@ local function DaysHeld(r)
     return (time() - r.since) / DAY
 end
 
--- 14-day bars per item, filled by PaintSpark, emptied with every Compute
-local sparkCache = {}
-
 local function Compute()
-    wipe(sparkCache)
     local stock, full = Inventory()
     local m = BuildModel()
     local o = db()
@@ -404,9 +437,8 @@ local function Compute()
         if net == nil and held > 0 and not o.showNoPrice then return end
         if held > 0 and not r.basis and not o.showNoBasis then r.hiddenNoBasis = true end
         r.cat = cat
-        local h = History()
-        r.d7 = h and h.Change and h.Change(id, ChangeDays()) or nil
-        if held > 0 and price then SellSignal(r, h, o) end
+        r.d7 = HistChange(id, ChangeDays())
+        if held > 0 and price then SellSignal(r, o) end
         all[#all + 1] = r
         byID[id] = r
         return r
@@ -531,7 +563,6 @@ local function SearchHay(r)
     searchHay[r.id] = h
     return h
 end
-local spark = {}
 
 local COLS = {
     { key = "fav",   head = "",            w = 18,  align = "CENTER" },
@@ -641,19 +672,9 @@ local function Rows()
     return display
 end
 
--- 14-day bars: Naowh's series is worked out once per item until the next
--- refresh (Compute), not again on every scroll step.
+-- 14-day bars: the same per-scan series as the price signals (Hist).
 local function SparkSeries(id)
-    local c = sparkCache[id]
-    if c ~= nil then return c or nil end
-    local h = History()
-    local series = h and h.Series and h.Series(id, spark)
-    if series then
-        c = {}
-        for i = 1, SPARK_DAYS do c[i] = series[i] end
-    end
-    sparkCache[id] = c or false
-    return c
+    return Hist(id)
 end
 
 local PaintSparkSeries
@@ -1862,7 +1883,9 @@ ev:RegisterEvent("PLAYER_LOGIN")
 pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
 pcall(ev.RegisterEvent, ev, "AUCTION_HOUSE_CLOSED")
 pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")
-local queued = false
+-- Bags changed: stock is read again. Item names arriving only need a repaint,
+-- not a new Compute (they come in bursts while the list loads).
+local queued, namesQueued = false, false
 local function Later(delay)
     if queued then return end
     queued = true
@@ -1870,6 +1893,14 @@ local function Later(delay)
         queued = false
         invT = nil
         P.Refresh()
+    end)
+end
+local function NamesLater()
+    if queued or namesQueued then return end
+    namesQueued = true
+    C_Timer.After(0.5, function()
+        namesQueued = false
+        if page and page:IsShown() and not queued then Paint() end
     end)
 end
 ev:SetScript("OnEvent", function(_, event)
@@ -1886,6 +1917,6 @@ ev:SetScript("OnEvent", function(_, event)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         C_Timer.After(1, P.Snapshot)
     elseif page and page:IsShown() then
-        Later(event == "GET_ITEM_INFO_RECEIVED" and 0.5 or 1)
+        if event == "GET_ITEM_INFO_RECEIVED" then NamesLater() else Later(1) end
     end
 end)
