@@ -655,92 +655,50 @@ local function CrateFavor(id)
 end
 WR.CrateFavor = CrateFavor
 
-function WR.PlanFavor(target)
+-- Every crate: its cheapest filling, what it costs (crate + filling, from the
+-- bags when that option is on, else the AH or a vendor) and the Favor it pays.
+function WR.CrateOverview()
     local nf = Naowh()
     local crates = nf and nf.WaylaidCrates
     if not crates then return nil, "Naowh's Waylaid Crate data is not loaded." end
-    local s = db()
-    -- Items you own, used up as the plan takes them.
-    local bags = {}
-    local function Have(id)
-        if bags[id] == nil then bags[id] = s.useBags and Count(id) or 0 end
-        return bags[id]
-    end
-    -- AH supply, used up as the plan buys.
-    local supply = {}
-    local function Supply(id)
-        if supply[id] == nil then
-            local each, from, n = ns.BuyPrice(id)
-            supply[id] = { each = each, left = from == "vendor" and math.huge or (n or 0) }
-        end
-        return supply[id]
-    end
-    local options = {}
+    local useBags = db().useBags
+    local function Have(id) return useBags and Count(id) or 0 end
+    local out = {}
     for crate, bundles in pairs(crates) do
         local favor, silver, tier, guess = CrateFavor(crate)
         if favor then
-            options[#options + 1] = { crate = crate, bundles = bundles, favor = favor, silver = silver, tier = tier, guess = guess }
-        end
-    end
-    local picks, total, cost, back, guard = {}, 0, 0, 0, 0
-    local byKey = {}
-    while total < target and guard < 2000 do
-        guard = guard + 1
-        local best
-        for _, o in ipairs(options) do
-            -- the crate: from the bags, else the AH
-            local crateCost, crateFrom
-            if Have(o.crate) > 0 then crateCost, crateFrom = 0, "bags"
+            local row = { crate = crate, favor = favor, silver = silver, tier = tier, guess = guess, fills = {} }
+            local crateCost, crateBuy = 0, 0
+            if Have(crate) == 0 then
+                local each, _, n = ns.BuyPrice(crate)
+                crateCost, crateBuy, row.listed = each, 1, n
             else
-                local sup = Supply(o.crate)
-                if sup.each and sup.left > 0 then crateCost, crateFrom = sup.each, "ah" end
+                row.inBags = true
             end
-            if crateCost then
-                for bi, b in ipairs(o.bundles) do
-                    local item, need = b[1], b[2]
-                    local have = Have(item)
-                    local buy = math.max(0, need - have)
-                    local sup = Supply(item)
-                    if buy == 0 or (sup.each and sup.left >= buy) then
-                        local fill = buy * (sup.each or 0)
-                        local net = crateCost + fill - o.silver
-                        local score = net / o.favor
-                        if not best or score < best.score then
-                            best = { o = o, bi = bi, item = item, need = need, buy = buy, crateCost = crateCost,
-                                crateFrom = crateFrom, fill = fill, score = score }
-                        end
-                    end
-                end
+            for _, b in ipairs(bundles) do
+                local item, need = b[1], b[2]
+                local buy = math.max(0, need - Have(item))
+                local each = buy > 0 and ns.BuyPrice(item) or 0
+                local fill = { item = item, need = need, buy = buy, cost = each and each * buy }
+                row.fills[#row.fills + 1] = fill
+                if fill.cost and (not row.fill or fill.cost < row.fill.cost) then row.fill = fill end
             end
+            local f = row.fill or row.fills[1]
+            row.item, row.need = f and f.item, f and f.need
+            row.crateBuy, row.itemBuy = crateBuy, f and f.buy or 0
+            if crateCost and row.fill then
+                row.cost = crateCost + row.fill.cost
+                row.per = (row.cost - silver) / favor
+            end
+            out[#out + 1] = row
         end
-        if not best then break end
-        -- take it
-        local o = best.o
-        if best.crateFrom == "bags" then bags[o.crate] = bags[o.crate] - 1
-        else Supply(o.crate).left = Supply(o.crate).left - 1 end
-        local fromBags = best.need - best.buy
-        bags[best.item] = Have(best.item) - fromBags
-        if best.buy > 0 then Supply(best.item).left = Supply(best.item).left - best.buy end
-        local key = o.crate .. ":" .. best.item
-        local row = byKey[key]
-        if not row then
-            row = { crate = o.crate, item = best.item, need = best.need, n = 0, crateBuy = 0, itemBuy = 0,
-                cost = 0, favor = 0, silver = 0, tier = o.tier, guess = o.guess }
-            byKey[key] = row
-            picks[#picks + 1] = row
-        end
-        row.n = row.n + 1
-        if best.crateFrom ~= "bags" then row.crateBuy = row.crateBuy + 1 end
-        row.itemBuy = row.itemBuy + best.buy
-        row.cost = row.cost + best.crateCost + best.fill
-        row.favor = row.favor + o.favor
-        row.silver = row.silver + o.silver
-        total = total + o.favor
-        cost = cost + best.crateCost + best.fill
-        back = back + o.silver
     end
-    table.sort(picks, function(a, b) return a.cost / a.favor < b.cost / b.favor end)
-    return { picks = picks, favor = total, cost = cost, back = back, net = back - cost, reached = total >= target }
+    table.sort(out, function(a, b)
+        if (a.per ~= nil) ~= (b.per ~= nil) then return a.per ~= nil end
+        if a.per and a.per ~= b.per then return a.per < b.per end
+        return a.crate < b.crate
+    end)
+    return out
 end
 
 -------------------------------------------------------------------------------

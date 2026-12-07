@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.36.0
+- Writs, Merchant's Favor: instead of a plan that picked one crate, an overview of every Waylaid Crate, sorted by what its Favor costs: crate and cheapest filling minus the silver back, per Favor. Crates without an AH price go to the bottom. The tooltip lists every filling with its cost; a click puts the crate and its cheapest filling on Naowh's Shopping List.
+- Writs, Merchant's Favor: the sidebar only shows "Use what's in my bags". Target, flight and stop options, coin pouches, crafting, Diplomat, Frequent Flier and the route are for writs and stay on the Reputation goal.
+
 ## v1.35.3
 - Writs: the requested item was counted as free. QuestieDB for Forever stores 0 as the item count of writ quests, which read as "needs nothing" and showed "bags" at no cost. A writ now asks for at least one item, so its price is taken off the net.
 

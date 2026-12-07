@@ -15,7 +15,7 @@ local page, rows, status, emptyText, cardsBar, foot
 local cards = {}
 local widgets = {}
 local offset = 0
-local plans, why, favorPlan
+local plans, why, crateRows
 local display = {}
 
 local function Signed(v)
@@ -124,27 +124,10 @@ local function BuildRepRoute(plan)
     return steps
 end
 
-local function BuildFavorRoute(plan)
-    local steps, buy, crates = {}, {}, {}
-    for _, row in ipairs(plan.picks) do
-        if row.crateBuy > 0 then buy[#buy + 1] = { id = row.crate, n = row.crateBuy } end
-        if row.itemBuy > 0 then buy[#buy + 1] = { id = row.item, n = row.itemBuy } end
-        crates[#crates + 1] = row.crate
-    end
-    if #buy > 0 then
-        steps[#steps + 1] = { kind = "buy", text = ("Buy %d things at the Auction House (Naowh's Shopping List)"):format(#buy), buy = buy }
-    end
-    local clerk = WR.Clerk()
-    steps[#steps + 1] = { kind = "crates", crates = crates, npc = clerk.name, map = clerk.map, x = clerk.x, y = clerk.y,
-        text = ("Fill each crate (right-click it), then hand them in at the %s%s"):format(clerk.name,
-            clerk.approx and " |cffbbbbbb(spot approximate until your first hand-in)|r" or "") }
-    return steps
-end
-
 function route.Start(kind, plan)
-    local steps = kind == "favor" and BuildFavorRoute(plan) or BuildRepRoute(plan)
+    local steps = BuildRepRoute(plan)
     db().route = { kind = kind, steps = steps, cur = 1, started = GetServerTime(), name = plan.name }
-    if kind == "favor" then WR.ShopFavor(plan) else WR.ShopRep(plan) end
+    WR.ShopRep(plan)
     if route.Show then route.Show() end
     route.Advance(true)
 end
@@ -288,10 +271,9 @@ local REP_COLS = {
     { key = "state",  head = "",           w = 90,  align = "LEFT" },
 }
 local FAVOR_COLS = {
-    { key = "name",   head = "Crate",      w = 250, align = "LEFT" },
-    { key = "fill",   head = "Fill with",  w = 220, align = "LEFT" },
-    { key = "n",      head = "Crates",     w = 60,  align = "RIGHT" },
-    { key = "buy",    head = "To buy",     w = 160, align = "LEFT" },
+    { key = "name",   head = "Crate",      w = 260, align = "LEFT" },
+    { key = "fill",   head = "Cheapest filling", w = 230, align = "LEFT" },
+    { key = "buy",    head = "Crate from", w = 120, align = "LEFT" },
     { key = "favor",  head = "Favor",      w = 60,  align = "RIGHT" },
     { key = "cost",   head = "Cost",       w = 100, align = "RIGHT" },
     { key = "silver", head = "Back",       w = 80,  align = "RIGHT" },
@@ -306,27 +288,28 @@ local COL_TIPS = {
     per = "Net cost per reputation (cost minus the pouch when counted).",
     favor = "Merchant's Favor. Grey ~: from the tier and quality until you hand such a crate in.",
     silver = "The silver the hand-in pays back.",
-    per2 = "Net cost per Favor.",
+    per2 = "Net cost per Favor: crate and filling minus the silver back, divided by the Favor.",
+    buy = "Where the crate comes from: your bags (option), else the AH with how many are listed.",
     net = "What it costs you in the end: back (coin pouch or crate silver, when counted) minus the cost.",
 }
 
 local function Cols() return db().goal == "favor" and FAVOR_COLS or REP_COLS end
 
 local function SelectedPlan()
-    if db().goal == "favor" then return favorPlan end
+    if db().goal == "favor" then return nil end
     return plans and plans[math.min(db().pick or 1, #plans)]
 end
 
 local function PaintCards()
     for _, c in ipairs(cards) do c:Hide() end
     if db().goal == "favor" then
-        local p = favorPlan
+        local best = crateRows and crateRows[1]
         local c = cards[1]
-        if p then
-            c.title:SetText(p.reached and "Cheapest Favor" or "|cffff8040As far as the AH goes|r")
-            c.line1:SetText(Signed(p.net))
-            c.line2:SetText(("|cffffffff%d|r Favor   cost %s   back %s"):format(p.favor, ns.MoneyTone(p.cost, "cost"), ns.Money(p.back)))
-            c.Tint(p.net)
+        if best and best.per then
+            c.title:SetText("Cheapest per Favor")
+            c.line1:SetText(ns.Money(math.max(0, best.per)))
+            c.line2:SetText(("%s   |cffffffff%s|r Favor each"):format(WR.Name(best.crate):gsub("^Waylaid Crate: ", ""), best.favor))
+            c.Tint(-best.per)
             c.selected = true
             c:Show()
         end
@@ -366,7 +349,7 @@ local function Paint()
     wipe(display)
     local plan = SelectedPlan()
     if db().goal == "favor" then
-        for _, row in ipairs(plan and plan.picks or {}) do display[#display + 1] = row end
+        for _, row in ipairs(crateRows or {}) do display[#display + 1] = row end
     else
         for _, st in ipairs(plan and plan.stops or {}) do
             for _, c in ipairs(st.writs) do display[#display + 1] = c end
@@ -415,17 +398,20 @@ local function Paint()
             if db().goal == "favor" then
                 line.icon:SetTexture(C_Item.GetItemIconByID(d.crate) or 134400)
                 cc.name:SetText(WR.Name(d.crate))
-                cc.fill:SetText(("%dx %s"):format(d.need, WR.Name(d.item)))
-                cc.n:SetText(d.n)
-                local buy = {}
-                if d.crateBuy > 0 then buy[#buy + 1] = d.crateBuy .. " crates" end
-                if d.itemBuy > 0 then buy[#buy + 1] = d.itemBuy .. " mats" end
-                cc.buy:SetText(#buy > 0 and table.concat(buy, ", ") or "|cff40ff40all in your bags|r")
+                cc.fill:SetText(d.item and (("%dx %s"):format(d.need, WR.Name(d.item))
+                    .. (d.fill and d.fill.buy == 0 and " |cff40ff40(bags)|r" or "")) or "?")
+                cc.buy:SetText(d.inBags and "|cff40ff40bags|r" or d.listed and d.listed > 0 and ("AH, %d listed"):format(d.listed)
+                    or d.cost and "AH / vendor" or "|cff777777no AH price|r")
                 cc.favor:SetText((d.guess and "|cffbbbbbb~|r" or "") .. d.favor)
-                cc.cost:SetText(ns.MoneyTone(d.cost, "cost"))
                 cc.silver:SetText(ns.Money(d.silver))
-                cc.per:SetText(ns.Money(math.max(0, (d.cost - d.silver) / d.favor)))
-                Net(d.silver - d.cost)
+                if d.cost then
+                    cc.cost:SetText(ns.MoneyTone(d.cost, "cost"))
+                    cc.per:SetText(ns.Money(math.max(0, d.per)))
+                    Net(d.silver - d.cost)
+                else
+                    cc.cost:SetText("|cff777777-|r")
+                    cc.per:SetText("|cff777777-|r")
+                end
             else
                 local info = d.info
                 line.icon:SetTexture(C_Item.GetItemIconByID(d.id) or 134400)
@@ -462,7 +448,6 @@ local function Paint()
     if db().goal == "favor" then
         local f = WR.Favor()
         parts[#parts + 1] = ("Merchant's Favor: |cffffffff%s|r"):format(f or "?")
-        if favorPlan and not favorPlan.reached then parts[#parts + 1] = "|cffff8040the AH doesn't have enough for the target|r" end
     else
         local st = WR.Standing()
         if st then parts[#parts + 1] = ("%s: |cffffffff%s|r %d / %d"):format(st.name, st.label or "?", st.value - st.low, st.high - st.low) end
@@ -482,7 +467,19 @@ local function Paint()
     status:SetText(table.concat(parts, "    "))
     emptyText:SetShown(#display == 0)
     for _, w in ipairs(widgets) do if w.Update then w:Update() end end
-    if foot then foot.start:SetEnabled(SelectedPlan() ~= nil and #display > 0) end
+    if foot then
+        local rep = db().goal ~= "favor"
+        foot.start:SetShown(rep); foot.shop:SetShown(rep)
+        foot.start:SetEnabled(SelectedPlan() ~= nil and #display > 0)
+        foot.hint:ClearAllPoints()
+        if rep then
+            foot.hint:SetPoint("LEFT", foot.shop, "RIGHT", 12, 0)
+            foot.hint:SetText("Click a writ: marker on its customer   Shift-click: link")
+        else
+            foot.hint:SetPoint("BOTTOMLEFT", foot.start, "BOTTOMLEFT", 0, 9)
+            foot.hint:SetText("Click a crate: it and its filling on Naowh's Shopping List   Shift-click: link")
+        end
+    end
 end
 
 function WR.Plan()
@@ -494,14 +491,9 @@ function WR.Plan()
     ns.ReadSkills()
     local target = tonumber(db().target) or 0
     if db().goal == "favor" then
-        if target <= 0 then
-            favorPlan = nil
-            emptyText:SetText("Type how much Merchant's Favor you want and press Plan.")
-        else
-            local p, err = WR.PlanFavor(target)
-            favorPlan = p
-            emptyText:SetText(err or "No crate on the AH - scan the auction house with Naowh.")
-        end
+        local rows, err = WR.CrateOverview()
+        crateRows = rows
+        emptyText:SetText(err or "No Waylaid Crates known yet.")
     else
         plans, why = WR.PlanRep(target)
         emptyText:SetText(target > 0 and "No writs you could hand in today - scan the AH with Naowh."
@@ -521,7 +513,14 @@ local function RowTooltip(line)
     if db().goal == "favor" then
         GameTooltip:SetItemByID(d.crate)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(("Fill with %dx %s"):format(d.need, C_Item.GetItemNameByID(d.item) or "?"), 1, 1, 1)
+        GameTooltip:AddLine("Fillings", 1, 0.82, 0)
+        for _, f in ipairs(d.fills) do
+            local name = ("%dx %s"):format(f.need, C_Item.GetItemNameByID(f.item) or "?")
+            local cost = f.buy == 0 and "|cff40ff40bags|r" or f.cost and ns.Money(f.cost) or "|cff777777no price|r"
+            local c = f == d.fill and 1 or 0.75
+            GameTooltip:AddDoubleLine(name, cost, c, c, c, 1, 1, 1)
+        end
+        GameTooltip:AddLine("Click: crate and cheapest filling on Naowh's Shopping List", 0.6, 0.8, 1)
         if d.guess then GameTooltip:AddLine("Favor from the crate's tier and quality - learned when you hand one in.", 0.8, 0.8, 0.8, true) end
     else
         GameTooltip:SetItemByID(d.id)
@@ -543,6 +542,7 @@ end
 
 local function BuildSidebar(side)
     local y = -4
+    local host = side   -- the parent new widgets go into (rep-only ones: repBox)
     local function Place(w, h)
         w:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
         w:SetPoint("RIGHT", side, "RIGHT", -10, 0)
@@ -551,12 +551,12 @@ local function BuildSidebar(side)
     end
     local function Head(text)
         y = y - 6
-        local s = W.Section(side, text)
+        local s = W.Section(host, text)
         s:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
         y = y - 16
     end
     local function Check(label, key, tip)
-        Place(W.Check(side, label, function() return db()[key] end, function(v) db()[key] = v end, tip), W.CHECK_ROW)
+        Place(W.Check(host, label, function() return db()[key] end, function(v) db()[key] = v end, tip), W.CHECK_ROW)
     end
 
     Head("Goal")
@@ -565,11 +565,37 @@ local function BuildSidebar(side)
         { text = "Reputation", get = function() return db().goal ~= "favor" end,
           set = function() db().goal = "rep"; WR.Plan() end, tip = "Plan for reputation: turn in Writs." },
         { text = "Merchant's Favor", get = function() return db().goal == "favor" end,
-          set = function() db().goal = "favor"; WR.Plan() end, tip = "Plan for Merchant's Favor: turn in Crates." },
+          set = function() db().goal = "favor"; WR.Plan() end, tip = "Every Waylaid Crate by what its Merchant's Favor costs." },
     }, 22), 26)
 
+    -- Merchant's Favor: only the crate overview, so only the bags option
+    local afterGoal = y
+    local favBox = CreateFrame("Frame", nil, side)
+    favBox:SetAllPoints()
+    host = favBox
+    Head("Options")
+    Check("Use what's in my bags", "useBags", "Crates and fillings you already have count as free.")
+    local favHelp = W.Text(favBox, 10, 0.65)
+    favHelp:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y - 6)
+    favHelp:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+    favHelp:SetJustifyH("LEFT")
+    favHelp:SetWordWrap(true)
+    favHelp:SetText("Prices from Naowh's last AH scan. The Favor a crate pays is learned when you hand one in (grey ~ until then).")
+
+    -- Reputation: everything else
+    y = afterGoal
+    local repBox = CreateFrame("Frame", nil, side)
+    repBox:SetAllPoints()
+    host = repBox
+    local boxes = CreateFrame("Frame", nil, side)
+    boxes.Update = function()
+        local fav = db().goal == "favor"
+        favBox:SetShown(fav); repBox:SetShown(not fav)
+    end
+    widgets[#widgets + 1] = boxes
+
     Head("Target")
-    local box = CreateFrame("EditBox", nil, side)
+    local box = CreateFrame("EditBox", nil, host)
     box:SetSize(110, 22)
     box:SetAutoFocus(false)
     box:SetNumeric(true)
@@ -582,36 +608,35 @@ local function BuildSidebar(side)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); WR.Plan() end)
     box.Update = function(self) if not self:HasFocus() then self:SetText(db().target and tostring(db().target) or "") end end
     widgets[#widgets + 1] = box
-    local nextBtn = W.Button(side, "Next standing", 98, 22, function()
+    local nextBtn = W.Button(host, "Next standing", 98, 22, function()
         local st = WR.Standing()
         if st and st.toNext then db().target = st.toNext; box:SetText(tostring(st.toNext)); WR.Plan()
         else print(TAG .. "no supply faction standing found.") end
     end, "Reputation to the next standing. Empty target: just the writs you have, in hand-in order.")
     nextBtn:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    nextBtn.Update = function(self) self:SetShown(db().goal ~= "favor") end
     widgets[#widgets + 1] = nextBtn
     y = y - 28
-    local plan = W.Button(side, "Plan", SIDEBAR_W - 20, 22, function() box:ClearFocus(); WR.Plan() end,
+    local plan = W.Button(host, "Plan", SIDEBAR_W - 20, 22, function() box:ClearFocus(); WR.Plan() end,
         "Work out the plans with the prices of Naowh's last AH scan.")
     plan:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     y = y - 28
 
     Head("Options")
-    Check("Use what's in my bags", "useBags", "Writs, requested items, crates and fillings you already have count as free.")
+    Check("Use what's in my bags", "useBags", "Writs and requested items you already have count as free.")
     Check("Craft requested items myself", "craftOwn", "Count a requested item at its reagent cost when this character knows the recipe and that is cheaper.")
     Check("Count coin pouches as income", "countPouch", "Writs pay a coin pouch: the plans count it against the cost.")
     Check("Set the marker automatically", "autoMark", "When a step is done, the map marker moves to the next one.")
     Check("Count flight costs", "countFlights", "Add what flying to each customer costs to the plans (estimate below).")
     y = y - 2
-    Place(W.Slider(side, "Flight cost per stop", 0, 300, 10, function() return db().flightCost / 100 end,
+    Place(W.Slider(host, "Flight cost per stop", 0, 300, 10, function() return db().flightCost / 100 end,
         function(v) db().flightCost = v * 100 end, function(v)
             local eff = v * (WR.FrequentFlier() and 0.5 or 1)
             return WR.FrequentFlier() and ("%ds  |cff50e050-> %ds|r"):format(v, eff) or (v .. "s")
         end, "Your guess for the flights to one customer and back on the way. Frequent Flier halves it. Type the value in silver."), 34)
-    Place(W.Slider(side, "Minutes per stop", 2, 15, 1, function() return db().stopMinutes end,
+    Place(W.Slider(host, "Minutes per stop", 2, 15, 1, function() return db().stopMinutes end,
         function(v) db().stopMinutes = v end, function(v) return v .. " min" end,
         "A rough guess for flying to a customer and handing in - the route times use it."), 34)
-    Place(W.Slider(side, "Optimized: a stop is worth", 0, 200, 5, function() return db().stopValue / 100 end,
+    Place(W.Slider(host, "Optimized: a stop is worth", 0, 200, 5, function() return db().stopValue / 100 end,
         function(v) db().stopValue = v * 100 end, function(v) return v .. "s" end,
         "Optimized pays this much more gold to save a trip to one customer."), 34)
 
@@ -619,11 +644,11 @@ local function BuildSidebar(side)
     local function SpellIcon(id, fallback)
         return C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id) or fallback
     end
-    Place(W.Slider(side, "Diplomat", 0, 5, 1, function() return db().diplomat end,
+    Place(W.Slider(host, "Diplomat", 0, 5, 1, function() return db().diplomat end,
         function(v) db().diplomat = v end, function(v) return ("Rank %d/5  (+%d%%)"):format(v, v * 2) end,
         "Legacy talent: +2% reputation per rank - raises the rep of every writ.",
         SpellIcon(1225485, "Interface\\Icons\\INV_Misc_Note_02"), nil, W.EditRank(1)), 34)
-    Place(W.Slider(side, "Frequent Flier", 0, 1, 1, function()
+    Place(W.Slider(host, "Frequent Flier", 0, 1, 1, function()
             return (IsPlayerSpell and IsPlayerSpell(1225490)) and 1 or db().frequentFlier
         end,
         function(v) db().frequentFlier = v end, function(v) return ("Rank %d/1"):format(v) end,
@@ -631,11 +656,11 @@ local function BuildSidebar(side)
         SpellIcon(1225490, "Interface\\Icons\\Ability_Mount_Wyvern_01"), nil, W.EditRank(1)), 34)
 
     Head("Route")
-    local rb = W.Button(side, "Route window", SIDEBAR_W - 20, 22, function() route.Toggle() end,
+    local rb = W.Button(host, "Route window", SIDEBAR_W - 20, 22, function() route.Toggle() end,
         "The steps of the running route (also Alt + left-click on the minimap button).")
     rb:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     y = y - 28
-    local help = W.Text(side, 10, 0.65)
+    local help = W.Text(host, 10, 0.65)
     help:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     help:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     help:SetJustifyH("LEFT")
@@ -783,7 +808,9 @@ local function BuildList(list)
                 if link then ChatEdit_InsertLink(link) end
                 return
             end
-            if d.info then
+            if db().goal == "favor" then
+                WR.ShopFavor({ picks = { d } })
+            elseif d.info then
                 if not Marker({ npc = d.info.npc, map = d.info.map, x = d.info.x, y = d.info.y, text = d.info.npc }) then
                     print(TAG .. "the customer's spot isn't known yet - accept the writ, its map pin is saved.")
                 end
@@ -800,18 +827,15 @@ local function BuildList(list)
     foot.start = W.Button(list, "Start route", 120, 28, function()
         local p = SelectedPlan()
         if not p then return end
-        route.Start(db().goal == "favor" and "favor" or "rep", p)
+        route.Start("rep", p)
     end, "Puts what the plan needs to buy on Naowh's Shopping List and opens the Writ Route window with a marker on the first step.")
     foot.start:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 0, 6)
     foot.shop = W.Button(list, "Only shopping list", 140, 28, function()
         local p = SelectedPlan()
-        if not p then return end
-        if db().goal == "favor" then WR.ShopFavor(p) else WR.ShopRep(p) end
+        if p then WR.ShopRep(p) end
     end)
     foot.shop:SetPoint("LEFT", foot.start, "RIGHT", 6, 0)
-    local hint = W.Text(list, 10, W.DIM_A)
-    hint:SetPoint("LEFT", foot.shop, "RIGHT", 12, 0)
-    hint:SetText("Click a writ: marker on its customer   Shift-click: link")
+    foot.hint = W.Text(list, 10, W.DIM_A)
 end
 
 function ns.BuildWritsPage(parent, height)
@@ -829,7 +853,7 @@ function ns.BuildWritsPage(parent, height)
     list.fixedHeight = height - 16
     BuildList(list)
     ns.SideStrip(page, side, list)
-    page:SetScript("OnShow", function() if not plans and not favorPlan then WR.Plan() else Paint() end end)
+    page:SetScript("OnShow", function() if not plans and not crateRows then WR.Plan() else Paint() end end)
     return page
 end
 
