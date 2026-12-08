@@ -715,6 +715,7 @@ local function ScanBadge()
     else col, rgb = "40ff40", "64:255:64" end
     return ("|TInterface\\Buttons\\WHITE8X8:8:8:0:0:8:8:0:8:0:8:%s|t |cff%sAH scan %s old|r"):format(rgb, col, txt)
 end
+ns.ScanBadge = ScanBadge
 
 -- "Top" lists for the cards
 local function Top(filter, key, desc, n)

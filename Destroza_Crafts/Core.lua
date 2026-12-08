@@ -109,6 +109,12 @@ local DEFAULTS = {
         alarm = true, alarmPct = 10, sound = true,
         liquidGold = true,   -- the gold on the counted characters counts into the value
     },
+    raid = {                 -- the Raid Prep tab (account-wide data, not part of the settings profiles)
+        presets = {},        -- [name] = { cats = { [category] = { { id = itemID, n = per raid night }, ... } } }
+        char = {},           -- ["Name - Realm"] = preset this character uses
+        hideEmpty = false,   -- only categories with picked items
+        countMats = true,    -- Blasted Lands: mats in the bags count as packed
+    },
     su = {                   -- the Skill-Up Crafts tab
         target = 300,
         bagLimit = false,    -- Add all: stop where your bags would be full

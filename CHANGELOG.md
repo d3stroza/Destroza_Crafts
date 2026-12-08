@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.39.0
+- New tab **Raid Prep**: a packing list for raid consumables and what a raid night costs.
+  - Presets (account-wide), e.g. "Tank Full" and "Tank Budget": new, copy, rename, delete, a default preset for characters without their own pick. Each character remembers the preset it uses.
+  - Every buff category is a coloured block in two columns - Buffs (Flask, Strength, Agility, Attack Power, Health, Armor, Physical Damage, Health Regen, Intellect, Spirit, Spell Power, Healing, Mana Regen, Food, Drinks, Weapon Buffs, Blasted Lands, Special, Scrolls) and Combat (Combat, Healing & Mana, Protection and Utility Potions, Resource Recovery, Engineering, Bandages). The note beside each title says how many can be active.
+  - "+ Add" opens a searchable list of the category's items (Wowhead Forever's tank guide, Engineering explosives and Naowh's consumables list, sorted by level) with price and bag count. More than one item per category is fine, e.g. a cheaper fallback. Anything else can be dragged from the bags into the picker's slot.
+  - Per row: amount per raid night (- / + or type it, Shift-click = 5), in bags (green when packed, red when short), price each and total. Right-click: move up/down, link, remove.
+  - Prices are Naowh's AH market price. Blasted Lands buffs (R.O.I.D.S., Lung Juice Cocktail, Ground Scorpok Assay, Cerebral Cortex Compound, Gizzard Gum) have none of their own and are priced by the mats you hand in; the tooltip breaks it down and the bag column shows how many turn-ins your mats are good for. Major Healthstone counts as free.
+  - Footer: "Raid night" (everything planned) and "Still to buy" (only what is missing in your bags), scan age badge, warning for items without a price.
+  - Sidebar: hide empty categories, count hand-in mats as packed.
+- Key binding for the Raid Prep tab. Tabs are a little narrower to make room.
+
+## v1.38.2
+- Fix (Writs): items with a random suffix are found in your bags. A writ or crate asks for "Green Lens", your bags hold "Green Lens of Arcane Wrath" - it counts now (as "yours" / free), so it no longer goes on the Shopping List when you already have it.
+
 ## v1.38.1
 - Portfolio: lag spikes and growing memory. Every refresh read Naowh's price history again for every item you hold (average, series and change - Naowh searches a long string per day for each), and Consider selling made that three reads per item. An item's 14 days are now read once per AH scan and shared by the price change column, Consider selling and the 14-day bars.
 - Portfolio: item names arriving (they come in bursts while the list loads) only repaint the list instead of working everything out again.

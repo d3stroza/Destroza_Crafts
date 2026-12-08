@@ -1995,7 +1995,7 @@ local function Build()
     end
     local function Tab(key, label, x)
         local t = CreateFrame("Button", nil, frame)
-        t:SetSize(130, 30)
+        t:SetSize(120, 30)
         t:SetPoint("TOPLEFT", x, -5)
         t.text = W.Text(t, 13, 1)
         t.text:SetPoint("CENTER")
@@ -2013,11 +2013,12 @@ local function Build()
         tabs[key] = t
     end
     Tab("vendor", "Profit Crafts", 250)
-    Tab("skill", "Skill-Up Crafts", 380)
-    Tab("transmute", "Transmutes", 510)
-    Tab("broker", "Portfolio", 640)
-    Tab("writs", "Writs", 770)
-    Tab("profiles", "Profiles", 900)
+    Tab("skill", "Skill-Up Crafts", 370)
+    Tab("transmute", "Transmutes", 490)
+    Tab("broker", "Portfolio", 610)
+    Tab("writs", "Writs", 730)
+    Tab("raid", "Raid Prep", 850)
+    Tab("profiles", "Profiles", 970)
     frame.PaintTabs = PaintTabs
 
     local close = CreateFrame("Button", nil, frame)
@@ -2059,6 +2060,9 @@ local function Build()
     frame.brokerPage = ns.BuildBrokerPage(CreateFrame("Frame", nil, frame), WIN_H - 38)
     frame.brokerPage:GetParent():SetPoint("TOPLEFT", 0, -38)
     frame.brokerPage:GetParent():SetPoint("BOTTOMRIGHT", 0, 0)
+    frame.raidPage = ns.BuildRaidPage(CreateFrame("Frame", nil, frame), WIN_H - 38)
+    frame.raidPage:GetParent():SetPoint("TOPLEFT", 0, -38)
+    frame.raidPage:GetParent():SetPoint("BOTTOMRIGHT", 0, 0)
     -- Profiles tab: the account-wide settings profiles (recipes, Portfolio
     -- favorites and Writs data are not part of them)
     frame.profilesPage = CreateFrame("Frame", nil, frame)
@@ -2122,8 +2126,10 @@ function ns.ShowPage()
     local tm = ns.db.page == "transmute"
     local wr = ns.db.page == "writs"
     local prof = ns.db.page == "profiles"
+    local raid = ns.db.page == "raid"
     ns.HideSources()
-    frame.vendorPage:SetShown(not skill and not broker and not tm and not wr and not prof)
+    frame.vendorPage:SetShown(not skill and not broker and not tm and not wr and not prof and not raid)
+    frame.raidPage:GetParent():SetShown(raid)
     frame.profilesPage:SetShown(prof)
     frame.writsPage:GetParent():SetShown(wr)
     frame.tmPage:GetParent():SetShown(tm)
@@ -2131,6 +2137,8 @@ function ns.ShowPage()
     frame.brokerPage:GetParent():SetShown(broker)
     if prof then
         -- nothing to calculate
+    elseif raid then
+        if ns.Raid then ns.Raid.Refresh() end
     elseif wr then
         if ns.Writs then ns.Writs.Refresh() end
     elseif tm then
@@ -2161,6 +2169,7 @@ BINDING_NAME_DESTROZACRAFTS_SKILL = "Skill-Up Crafts"
 BINDING_NAME_DESTROZACRAFTS_TRANSMUTE = "Transmutes"
 BINDING_NAME_DESTROZACRAFTS_BROKER = "Portfolio"
 BINDING_NAME_DESTROZACRAFTS_WRITS = "Writs"
+BINDING_NAME_DESTROZACRAFTS_RAID = "Raid Prep"
 BINDING_NAME_DESTROZACRAFTS_TRACKER = "Skill-Up Mini-Tracker"
 
 function ns.OpenPage(key)

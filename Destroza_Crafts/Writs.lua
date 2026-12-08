@@ -288,7 +288,48 @@ end
 -------------------------------------------------------------------------------
 -- What you have: writs in the bags, accepted writs, requested items
 -------------------------------------------------------------------------------
-local function Count(id) return id and (C_Item.GetItemCount(id, false) or 0) or 0 end
+-- Items with a random suffix ("Green Lens of Arcane Wrath") are asked for by
+-- their base name ("Green Lens"). GetItemCount(id) may miss them when the
+-- variant has its own item ID, so the bags are also read by name: every item
+-- called "<base name> of ..." with another ID counts too.
+local bagNames -- [full name] = { [itemID] = count }, rebuilt after bag changes
+local function BagNames()
+    if bagNames then return bagNames end
+    bagNames = {}
+    if not (C_Container and C_Container.GetContainerNumSlots) then return bagNames end
+    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bag = 0, last do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local name = info and info.hyperlink and info.hyperlink:match("|h%[(.-)%]|h")
+            if name and info.itemID then
+                local t = bagNames[name] or {}
+                bagNames[name] = t
+                t[info.itemID] = (t[info.itemID] or 0) + (info.stackCount or 1)
+            end
+        end
+    end
+    return bagNames
+end
+
+local function SuffixCount(id)
+    local base = C_Item.GetItemNameByID(id)
+    if not base then return 0 end
+    local prefix, n = base .. " of ", 0
+    for name, ids in pairs(BagNames()) do
+        if name:sub(1, #prefix) == prefix then
+            for itemID, c in pairs(ids) do
+                if itemID ~= id then n = n + c end
+            end
+        end
+    end
+    return n
+end
+
+local function Count(id)
+    if not id then return 0 end
+    return (C_Item.GetItemCount(id, false) or 0) + SuffixCount(id)
+end
 
 local function InLog()
     local out = {}
@@ -891,6 +932,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "CHAT_
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a, b, c)
+    if event == "BAG_UPDATE_DELAYED" then bagNames = nil end
     if not ns.db then return end
     if event == "PLAYER_LOGIN" then
         C_Timer.After(6, function() lastFavor = WR.Favor() end)

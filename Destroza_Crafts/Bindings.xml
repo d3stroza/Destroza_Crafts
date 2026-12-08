@@ -17,6 +17,9 @@
     <Binding name="DESTROZACRAFTS_WRITS" category="ADDONS">
         DestrozaCrafts_Open("writs")
     </Binding>
+    <Binding name="DESTROZACRAFTS_RAID" category="ADDONS">
+        DestrozaCrafts_Open("raid")
+    </Binding>
     <Binding name="DESTROZACRAFTS_TRACKER" category="ADDONS">
         DestrozaCrafts_Tracker()
     </Binding>
