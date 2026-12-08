@@ -149,12 +149,10 @@ local function AddCount(t, id, guid, field, n)
     pc[field] = pc[field] + n
 end
 
-local function Inventory()
-    local now = GetTime()
-    if inv and invT and now - invT < 1 then return inv, invFull end
+local function BuildInventory(excluded)
+    local invFull
     local items, chars = {}, {}
     local euiDB = _G.EllesmereUIBagsInventoryDB
-    local excluded = db().exclude
     local syn = _G.Syndicator and _G.Syndicator.API
     local synChars = syn and syn.GetAllCharacters and syn.IsReady and syn.IsReady() and syn.GetAllCharacters()
     if synChars and #synChars > 0 then
@@ -236,8 +234,29 @@ local function Inventory()
             end
         end
     end
-    inv, invT = { items = items, chars = chars }, now
+    return { items = items, chars = chars }, invFull
+end
+
+local function Inventory()
+    local now = GetTime()
+    if inv and invT and now - invT < 1 then return inv, invFull end
+    inv, invFull = BuildInventory(db().exclude)
+    invT = now
     return inv, invFull
+end
+
+-- For other tabs (Raid Prep): how many of an item all your characters hold
+-- (bags and bank), every character counted. nil = no Syndicator / EllesmereUI data.
+local accInv, accFull, accT
+function ns.AccountCount(id)
+    local now = GetTime()
+    if not (accInv and accT and now - accT < 2) then
+        accInv, accFull = BuildInventory({})
+        accT = now
+    end
+    if not accFull then return nil end
+    local e = accInv.items[id]
+    return e and e.n or 0
 end
 P.Inventory = Inventory
 

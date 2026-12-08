@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.40.0
+- Raid Prep: new category **Critical Strike** (max 2% total). Elixir of the Grizzly, the Mongoose and the Owl fill it, and every elixir whose effect names +2% crit (Elixir of Sages, of the Whale) is found in game.
+- Raid Prep: items that fill more than one category are counted once. Pick Grizzly in Strength and Critical Strike fills itself ("covered", counted in Strength); the same for Phalanx (Health + Armor), Ferocity (Strength + Agility), Cunning (Agility + Intellect) and Elixir of the Sages. Presets that held one item twice keep only its first entry.
+- Raid Prep: a warning in the Critical Strike header and the status line when more than one crit source is planned - only 2% count.
+- Raid Prep: "Special" is split into Resistance (Gift of Arthas, Juju Ember/Chill), Chili, Immolation, Monster Slaying (Demon/Beast Slaying, out of Combat Potions) and Other. Saved presets move along.
+- Raid Prep: new column "Account" right of "In bags" - how many all your characters hold (bags and banks, Baganator/Syndicator or EllesmereUI Bags). The tooltip shows it too.
+- Raid Prep: the amount (- / + ) is now the first thing in a row, left of the icon.
+
 ## v1.39.0
 - New tab **Raid Prep**: a packing list for raid consumables and what a raid night costs.
   - Presets (account-wide), e.g. "Tank Full" and "Tank Budget": new, copy, rename, delete, a default preset for characters without their own pick. Each character remembers the preset it uses.

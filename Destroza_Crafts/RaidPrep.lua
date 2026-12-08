@@ -54,9 +54,43 @@ local function ActiveName()
     return r.default
 end
 
+-- Older presets: entries of items the tab moved to another category follow
+-- them, and an item that sits in two categories (Phalanx in Health and Armor)
+-- keeps only its first entry - it is counted once and shown as covered elsewhere.
+local tidied = {}
+local function Tidy(p)
+    if tidied[p] then return end
+    tidied[p] = true
+    for id, to in pairs(D.MOVED or {}) do
+        for key, list in pairs(p.cats) do
+            if key ~= to and D.BY_KEY[to] then
+                for i = #list, 1, -1 do
+                    if list[i].id == id then
+                        local e = table.remove(list, i)
+                        p.cats[to] = p.cats[to] or {}
+                        table.insert(p.cats[to], e)
+                    end
+                end
+            end
+        end
+    end
+    local seen = {}
+    for _, c in ipairs(D.CATS) do
+        local list = p.cats[c.key]
+        if list then
+            for i = #list, 1, -1 do
+                local id = list[i].id
+                if seen[id] then table.remove(list, i) end
+            end
+            for _, e in ipairs(list) do seen[e.id] = true end
+        end
+    end
+end
+
 local function Preset()
     local p = db().presets[ActiveName()]
     if type(p.cats) ~= "table" then p.cats = {} end
+    Tidy(p)
     return p
 end
 
@@ -131,7 +165,95 @@ local function Members(key)
         for _, id in ipairs(CI.WEAPON_ITEMS or {}) do if not fixed[id] then Put("weapon", id) end end
         for _, id in ipairs(CI.BANDAGES or {}) do if not fixed[id] then Put("bandage", id) end end
     end
+    for id, cats in pairs(D.COVERS) do
+        for _, k in ipairs(cats) do Put(k, id) end
+    end
     return members[key] or {}
+end
+
+-- Elixirs whose effect names +2% crit (Elixir of Sages, of the Whale, ...)
+-- join Critical Strike as well. Read from the item's spell text, once per item;
+-- a spell not loaded yet is asked for and the page repaints when it arrives.
+local critChecked = {}
+local CRIT_FROM = { "str", "agi", "int", "spi", "special", "heal", "spell", "mana" }
+local function SpellText(spellID)
+    if C_Spell and C_Spell.GetSpellDescription then return C_Spell.GetSpellDescription(spellID) end
+    if GetSpellDescription then return GetSpellDescription(spellID) end
+end
+local function CheckCrit(id, home)
+    if critChecked[id] or D.COVERS[id] then return end
+    local spellID
+    if C_Item.GetItemSpell then spellID = select(2, C_Item.GetItemSpell(id)) end
+    if not spellID then return end
+    local txt = SpellText(spellID)
+    if not txt or txt == "" then
+        if Spell and Spell.CreateFromSpellID then
+            critChecked[id] = "wait"
+            pcall(function()
+                Spell:CreateFromSpellID(spellID):ContinueOnSpellLoad(function()
+                    critChecked[id] = nil
+                    CheckCrit(id, home)
+                    if R.QueuePaint then R.QueuePaint() end
+                end)
+            end)
+        end
+        return
+    end
+    critChecked[id] = true
+    local t = txt:lower()
+    if t:find("critical") or t:find("critically") then
+        D.COVERS[id] = { home, "crit" }
+        local m = members and members.crit
+        if m then
+            local dup = false
+            for _, x in ipairs(m) do if x == id then dup = true end end
+            if not dup then m[#m + 1] = id end
+        end
+    end
+end
+local function DetectCrit()
+    for _, key in ipairs(CRIT_FROM) do
+        for _, id in ipairs(Members(key)) do pcall(CheckCrit, id, key) end
+    end
+end
+
+-- Categories an item fills (its own first)
+local function Covers(id, home)
+    return D.COVERS[id] or { home }
+end
+local function CoversCat(id, home, key)
+    for _, k in ipairs(Covers(id, home)) do if k == key then return true end end
+    return false
+end
+-- Where the preset holds an item: category key, entry
+local function Owner(id)
+    for _, c in ipairs(D.CATS) do
+        for _, e in ipairs(Preset().cats[c.key] or {}) do
+            if e.id == id then return c.key, e end
+        end
+    end
+end
+-- Entries of other categories that also fill `key` (shown there as covered)
+local function CoveredIn(key)
+    local out = {}
+    for _, c in ipairs(D.CATS) do
+        if c.key ~= key then
+            for _, e in ipairs(Preset().cats[c.key] or {}) do
+                if CoversCat(e.id, c.key, key) then out[#out + 1] = { e = e, from = c } end
+            end
+        end
+    end
+    return out
+end
+-- Planned crit sources (amount > 0): more than one wastes the extra 2%
+local function CritSources()
+    local out = {}
+    for _, c in ipairs(D.CATS) do
+        for _, e in ipairs(Preset().cats[c.key] or {}) do
+            if (e.n or 0) > 0 and CoversCat(e.id, c.key, "crit") then out[#out + 1] = e.id end
+        end
+    end
+    return out
 end
 
 local function Info(id)
@@ -289,8 +411,12 @@ local PICK_LINES, PICK_H = 14, 22
 local function AddItem(catKey, id, n)
     if not (catKey and id) then return end
     local list = CatList(catKey)
-    for _, e in ipairs(list) do
-        if e.id == id then return false end
+    local where = Owner(id)
+    if where then
+        if where ~= catKey then
+            print(TAG .. ColoredName(id) .. " is in " .. D.BY_KEY[where].name .. " already - it counts there once and covers " .. D.BY_KEY[catKey].name .. " too.")
+        end
+        return false
     end
     list[#list + 1] = { id = id, n = n or 1 }
     return true
@@ -301,7 +427,9 @@ local function PickerRows()
     local cat = picker.cat
     local words = W.SearchWords(picker.search:GetText() or "")
     local added = {}
-    for _, e in ipairs(CatList(cat.key)) do added[e.id] = true end
+    for _, c in ipairs(D.CATS) do
+        for _, e in ipairs(Preset().cats[c.key] or {}) do added[e.id] = c.key end
+    end
     local out = {}
     for i, id in ipairs(Members(cat.key)) do
         local name, _, _, minLevel = Info(id)
@@ -394,7 +522,17 @@ local function BuildPicker()
             self.hl:SetColorTexture(r, g, b, 0.2)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.id)
-            GameTooltip:AddLine(self.added and "Already in this preset" or "Click: add to the list", 0.6, 0.9, 1)
+            if self.added then
+                GameTooltip:AddLine("Already in this preset (" .. D.BY_KEY[self.added].name .. ")", 0.6, 0.9, 1)
+            else
+                GameTooltip:AddLine("Click: add to the list", 0.6, 0.9, 1)
+            end
+            local cov = D.COVERS[self.id]
+            if cov then
+                local names = {}
+                for _, k in ipairs(cov) do names[#names + 1] = D.BY_KEY[k] and D.BY_KEY[k].name or k end
+                GameTooltip:AddLine("Fills: " .. table.concat(names, " + ") .. " (counted once)", 0.85, 0.85, 0.85, true)
+            end
             GameTooltip:Show()
         end)
         l:SetScript("OnLeave", function(self) self.hl:SetColorTexture(0, 0, 0, 0); GameTooltip:Hide() end)
@@ -473,7 +611,11 @@ PaintPicker = function()
             l.name:SetText(nm)
             l:SetAlpha(r.added and 0.45 or 1)
             local have = Have(r.id)
-            l.have:SetText(have > 0 and ("|cff50e050" .. have .. "|r in bags") or "")
+            if r.added and r.added ~= picker.cat.key then
+                l.have:SetText("|cff888888in " .. D.BY_KEY[r.added].name .. "|r")
+            else
+                l.have:SetText(have > 0 and ("|cff50e050" .. have .. "|r in bags") or "")
+            end
             local each, how = Price(r.id)
             if how == "free" then
                 l.price:SetText("|cff9d9d9dfree|r")
@@ -497,6 +639,7 @@ end
 
 local function OpenPicker(cat, anchor)
     if not picker then BuildPicker() end
+    DetectCrit()
     picker.cat = cat
     picker.offset = 0
     picker.title:SetText("Add to " .. cat.name)
@@ -579,6 +722,7 @@ local colHeads = {}
 local COLS = {
     { key = "qty",   w = 76,  title = "Qty" },
     { key = "bags",  w = 64,  title = "In bags" },
+    { key = "acct",  w = 56,  title = "Account" },
     { key = "each",  w = 78,  title = "Each" },
     { key = "total", w = 84,  title = "Total" },
 }
@@ -591,6 +735,19 @@ local function RowTooltip(row)
     GameTooltip:AddLine(" ")
     local c = row.cat.color
     GameTooltip:AddDoubleLine("Raid Prep", row.cat.name, 1, 0.82, 0, c[1], c[2], c[3])
+    if row.from then
+        GameTooltip:AddLine("Counted once, in " .. row.from.name .. " - change the amount there.", 0.85, 0.85, 0.85, true)
+    end
+    local cov = D.COVERS[e.id]
+    if cov then
+        local names = {}
+        for _, k in ipairs(cov) do names[#names + 1] = D.BY_KEY[k] and D.BY_KEY[k].name or k end
+        GameTooltip:AddLine("Fills: " .. table.concat(names, " + "), 0.85, 0.85, 0.85, true)
+    end
+    local acct = ns.AccountCount and ns.AccountCount(e.id)
+    if acct then
+        GameTooltip:AddDoubleLine("On your account", acct .. "  |cff888888(bags + banks, all characters)|r", 1, 1, 1, 1, 1, 1)
+    end
     local each, how, missing = Price(e.id)
     local n = e.n or 0
     if how == "free" then
@@ -625,7 +782,7 @@ local function SetQty(e, n)
 end
 
 local function RowMenu(row)
-    local e, list = row.e, CatList(row.cat.key)
+    local e, list = row.e, CatList((row.from or row.cat).key)
     local idx
     for i, x in ipairs(list) do if x == e then idx = i end end
     if not idx then return end
@@ -669,29 +826,29 @@ local function NewRow()
     row.bar:SetPoint("TOPLEFT")
     row.bar:SetPoint("BOTTOMLEFT")
     row.bar:SetWidth(3)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(18, 18)
-    row.icon:SetPoint("LEFT", 10, 0)
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
     row.total = W.Text(row, 11, 1)
     row.total:SetPoint("RIGHT", -6, 0)
-    row.total:SetWidth(COLS[4].w)
+    row.total:SetWidth(COLS[5].w)
     row.total:SetJustifyH("RIGHT")
     row.each = W.Text(row, 11, 0.8)
     row.each:SetPoint("RIGHT", row.total, "LEFT", -6, 0)
-    row.each:SetWidth(COLS[3].w)
+    row.each:SetWidth(COLS[4].w)
+    row.acct = W.Text(row, 11, 1)
+    row.acct:SetPoint("RIGHT", row.each, "LEFT", -6, 0)
+    row.acct:SetWidth(COLS[3].w)
+    row.acct:SetJustifyH("CENTER")
     row.each:SetJustifyH("RIGHT")
     row.bags = W.Text(row, 11, 1)
-    row.bags:SetPoint("RIGHT", row.each, "LEFT", -6, 0)
+    row.bags:SetPoint("RIGHT", row.acct, "LEFT", -6, 0)
     row.bags:SetWidth(COLS[2].w)
     row.bags:SetJustifyH("CENTER")
 
-    row.plus = QtyButton(row, "+", 1)
-    row.plus:SetPoint("RIGHT", row.bags, "LEFT", -6, 0)
+    -- amount first (far left): - [n] +
+    row.minus = QtyButton(row, "-", -1)
+    row.minus:SetPoint("LEFT", 8, 0)
     local box = CreateFrame("EditBox", nil, row)
     box:SetSize(32, 18)
-    box:SetPoint("RIGHT", row.plus, "LEFT", -2, 0)
+    box:SetPoint("LEFT", row.minus, "RIGHT", 2, 0)
     box:SetAutoFocus(false)
     box:SetNumeric(true)
     box:SetMaxLetters(3)
@@ -711,12 +868,21 @@ local function NewRow()
     end)
     box:SetScript("OnEditFocusLost", Commit)
     row.qty = box
-    row.minus = QtyButton(row, "-", -1)
-    row.minus:SetPoint("RIGHT", box, "LEFT", -2, 0)
+    row.plus = QtyButton(row, "+", 1)
+    row.plus:SetPoint("LEFT", box, "RIGHT", 2, 0)
+    -- covered rows (item counted in another category): a label instead of - n +
+    row.cov = W.Text(row, 10, 0.55)
+    row.cov:SetPoint("LEFT", 10, 0)
+    row.cov:SetWidth(70)
+
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(18, 18)
+    row.icon:SetPoint("LEFT", row.plus, "RIGHT", 8, 0)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     row.name = W.Text(row, 11, 1)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    row.name:SetPoint("RIGHT", row.minus, "LEFT", -8, 0)
+    row.name:SetPoint("RIGHT", row.bags, "LEFT", -8, 0)
 
     row:SetScript("OnEnter", function(self)
         self.bg:SetColorTexture(self.cat.color[1], self.cat.color[2], self.cat.color[3], 0.22)
@@ -766,17 +932,22 @@ local function ColumnHead(i)
     if f then return f end
     f = CreateFrame("Frame", nil, content)
     f:SetHeight(18)
+    f.qty = W.Text(f, 10, W.SECTION_A)
+    f.qty:SetPoint("LEFT", 8, 0)
+    f.qty:SetWidth(74)
+    f.qty:SetJustifyH("CENTER")
+    f.qty:SetText("QTY")
     f.item = W.Text(f, 10, W.SECTION_A)
-    f.item:SetPoint("LEFT", 10, 0)
+    f.item:SetPoint("LEFT", 92, 0)
     f.item:SetText(i == 1 and "BUFFS" or "COMBAT")
     local x = -6
     f.cols = {}
-    for k = #COLS, 1, -1 do
+    for k = #COLS, 2, -1 do       -- COLS[1] (Qty) sits on the left
         local c = COLS[k]
         local t = W.Text(f, 10, W.SECTION_A)
         t:SetPoint("RIGHT", f, "RIGHT", x, 0)
         t:SetWidth(c.w)
-        t:SetJustifyH(c.key == "qty" and "CENTER" or (c.key == "bags" and "CENTER" or "RIGHT"))
+        t:SetJustifyH((c.key == "qty" or c.key == "bags" or c.key == "acct") and "CENTER" or "RIGHT")
         t:SetText(c.title:upper())
         x = x - c.w - 6
     end
@@ -798,16 +969,72 @@ local function BagsText(e)
     return ("|cffff6060%d/%d|r"):format(have, n) .. extra, 0.08
 end
 
+-- One row. `from` set = covered row: the item is counted in category `from`.
+local function PaintRow(row, cat, e, from)
+    row.cat, row.e, row.from = cat, e, from
+    local cr, cg, cb = cat.color[1], cat.color[2], cat.color[3]
+    local bagsTxt, tint = BagsText(e)
+    if from then tint = 0.03 end
+    row.tint = tint
+    row.bg:SetColorTexture(cr, cg, cb, tint)
+    row.bar:SetColorTexture(cr, cg, cb, from and 0.25 or 0.6)
+    local _, _, _, _, icon = Info(e.id)
+    row.icon:SetTexture(icon or 134400)
+    row.minus:SetShown(not from)
+    row.plus:SetShown(not from)
+    row.qty:SetShown(not from)
+    row.cov:SetShown(from and true or false)
+    local acct = ns.AccountCount and ns.AccountCount(e.id)
+    local n = e.n or 0
+    if from then
+        row.cov:SetText(("covered (%d)"):format(n))
+        row.name:SetText(ColoredName(e.id) .. " |cff777777- counted in " .. from.name .. "|r")
+        row.name:SetAlpha(0.6)
+        row.bags:SetText("")
+        row.acct:SetText("")
+        row.each:SetText("")
+        row.total:SetText("|cff777777-|r")
+        row:Show()
+        return
+    end
+    row.name:SetText(ColoredName(e.id))
+    row.name:SetAlpha(n > 0 and 1 or 0.45)
+    if not row.qty:HasFocus() then row.qty:SetText(tostring(n)) end
+    row.bags:SetText(bagsTxt)
+    if acct == nil then
+        row.acct:SetText("|cff555555?|r")
+    elseif acct == 0 then
+        row.acct:SetText("|cff5555550|r")
+    else
+        row.acct:SetText((n > 0 and acct >= n) and ("|cff50e050" .. acct .. "|r") or tostring(acct))
+    end
+    local each, how, missing = Price(e.id)
+    if how == "free" then
+        row.each:SetText("|cff9d9d9dfree|r")
+        row.total:SetText("|cff9d9d9d-|r")
+    elseif each then
+        local mark = how == "mats" and ((missing or 0) > 0 and " |cffff9933*|r" or " |cff888888*|r") or ""
+        row.each:SetText(ns.Money(each) .. mark)
+        row.total:SetText(n > 0 and ns.Money(each * n, false, ns.RED) or "|cff555555-|r")
+    else
+        row.each:SetText("|cff777777no price|r")
+        row.total:SetText("|cff555555-|r")
+    end
+    row:Show()
+end
+
 local function Paint()
     if not (page and page:IsVisible()) then return end
     local width = content:GetWidth() or 0
     if width < 200 then R.QueuePaint() return end
     Recalc()
+    DetectCrit()
     local colW = math.floor((width - COL_GAP - 8) / 2)
     local y = { -2, -2 }
     local hi, ri = 0, 0
     -- nothing picked anywhere: show every category, else there is nothing to add to
     local hideEmpty = db().hideEmpty and totals.lines > 0
+    local crits = CritSources()
 
     for c = 1, 2 do
         local f = ColumnHead(c)
@@ -820,7 +1047,8 @@ local function Paint()
 
     for _, cat in ipairs(D.CATS) do
         local list = CatList(cat.key)
-        if not (hideEmpty and #list == 0) then
+        local covered = CoveredIn(cat.key)
+        if not (hideEmpty and #list == 0 and #covered == 0) then
             local c = cat.col
             local x = (c - 1) * (colW + COL_GAP)
             hi = hi + 1
@@ -835,10 +1063,14 @@ local function Paint()
             h.bar:SetColorTexture(cr, cg, cb, 1)
             h.title:SetText(cat.name)
             h.title:SetTextColor(cr, cg, cb, 1)
-            h.note:SetText(cat.note or "")
+            local note = cat.note or ""
+            if cat.key == "crit" and #crits > 1 then
+                note = ("|cffff6060! %d crit sources - only 2%% count|r"):format(#crits)
+            end
+            h.note:SetText(note)
             local sub = totals.cat[cat.key] or 0
             h.sub:SetText(sub > 0 and ns.Money(sub) or "")
-            h.empty:SetText(#list == 0 and "nothing picked" or "")
+            h.empty:SetText((#list == 0 and #covered == 0) and "nothing picked" or "")
             h:Show()
             y[c] = y[c] - HEAD_H - 1
 
@@ -846,34 +1078,21 @@ local function Paint()
                 ri = ri + 1
                 local row = rows[ri] or NewRow()
                 rows[ri] = row
-                row.cat, row.e = cat, e
                 row:ClearAllPoints()
                 row:SetPoint("TOPLEFT", content, "TOPLEFT", x, y[c])
                 row:SetWidth(colW)
-                local bagsTxt, tint = BagsText(e)
-                row.tint = tint
-                row.bg:SetColorTexture(cr, cg, cb, tint)
-                row.bar:SetColorTexture(cr, cg, cb, 0.6)
-                local _, _, _, _, icon = Info(e.id)
-                row.icon:SetTexture(icon or 134400)
-                row.name:SetText(ColoredName(e.id))
-                row.name:SetAlpha((e.n or 0) > 0 and 1 or 0.45)
-                if not row.qty:HasFocus() then row.qty:SetText(tostring(e.n or 0)) end
-                row.bags:SetText(bagsTxt)
-                local each, how, missing = Price(e.id)
-                if how == "free" then
-                    row.each:SetText("|cff9d9d9dfree|r")
-                    row.total:SetText("|cff9d9d9d-|r")
-                elseif each then
-                    local mark = how == "mats" and ((missing or 0) > 0 and " |cffff9933*|r" or " |cff888888*|r") or ""
-                    row.each:SetText(ns.Money(each) .. mark)
-                    local n = e.n or 0
-                    row.total:SetText(n > 0 and ns.Money(each * n, false, ns.RED) or "|cff555555-|r")
-                else
-                    row.each:SetText("|cff777777no price|r")
-                    row.total:SetText("|cff555555-|r")
-                end
-                row:Show()
+                PaintRow(row, cat, e)
+                y[c] = y[c] - ROW_H - 1
+            end
+            -- items of other categories that fill this one too (counted there)
+            for _, cv in ipairs(covered) do
+                ri = ri + 1
+                local row = rows[ri] or NewRow()
+                rows[ri] = row
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", content, "TOPLEFT", x, y[c])
+                row:SetWidth(colW)
+                PaintRow(row, cat, cv.e, cv.from)
                 y[c] = y[c] - ROW_H - 1
             end
             y[c] = y[c] - GAP
@@ -891,7 +1110,13 @@ local function Paint()
         status:SetText("|cff888888Nothing planned yet - pick items with |r|cffffffff+ Add|r|cff888888 in a category and set how many you use per raid night.|r")
     else
         local col = totals.packed == totals.lines and "50e050" or "ffd200"
-        status:SetText(("|cff%sPacked %d of %d|r |cff888888items (bags only)|r"):format(col, totals.packed, totals.lines))
+        local t = ("|cff%sPacked %d of %d|r |cff888888items (bags only)|r"):format(col, totals.packed, totals.lines)
+        if #crits > 1 then
+            local names = {}
+            for _, id in ipairs(crits) do names[#names + 1] = ColoredName(id) end
+            t = t .. "   |cffff6060Crit doesn't stack:|r " .. table.concat(names, ", ")
+        end
+        status:SetText(t)
     end
 
     -- Footer
