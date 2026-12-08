@@ -317,8 +317,8 @@ local function TurnIns(id)
     return (best or 0) * (recipe.yield or 1)
 end
 
--- What to buy for an item priced by its hand-in mats: "Frostmaul E'ko",
--- or "3 hand-in mats" when there are several (the tooltip lists them).
+-- What to buy for an item priced by one hand-in mat: "Frostmaul E'ko".
+-- Several mats (Blasted Lands) show nothing here - the tooltip lists them.
 local function MatsHint(id)
     local recipe = D.MADE_FROM[id]
     if not recipe then return nil end
@@ -326,7 +326,7 @@ local function MatsHint(id)
         local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(recipe[1][1])
         return name or ("item " .. recipe[1][1])
     end
-    return #recipe .. " hand-in mats"
+    return nil   -- several mats (Blasted Lands): the tooltip lists them
 end
 
 -- A small grey note right behind a name (own, smaller font string).
