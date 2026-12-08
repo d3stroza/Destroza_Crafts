@@ -317,6 +317,28 @@ local function TurnIns(id)
     return (best or 0) * (recipe.yield or 1)
 end
 
+-- What to buy for an item priced by its hand-in mats: "Frostmaul E'ko",
+-- or "3 hand-in mats" when there are several (the tooltip lists them).
+local function MatsHint(id)
+    local recipe = D.MADE_FROM[id]
+    if not recipe then return nil end
+    if #recipe == 1 then
+        local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(recipe[1][1])
+        return name or ("item " .. recipe[1][1])
+    end
+    return #recipe .. " hand-in mats"
+end
+
+-- A small grey note right behind a name (own, smaller font string).
+local function PlaceHint(nameFS, hintFS, text)
+    if not text then hintFS:SetText(""); hintFS:Hide() return end
+    hintFS:SetText("(" .. text .. ")")
+    local w = math.min(nameFS:GetStringWidth() or 0, nameFS:GetWidth() or 0)
+    hintFS:ClearAllPoints()
+    hintFS:SetPoint("LEFT", nameFS, "LEFT", w + 5, -1)
+    hintFS:Show()
+end
+
 -------------------------------------------------------------------------------
 -- Totals
 -------------------------------------------------------------------------------
@@ -517,6 +539,7 @@ local function BuildPicker()
         l.name = W.Text(l, 11, 1)
         l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0)
         l.name:SetPoint("RIGHT", l.have, "LEFT", -6, 0)
+        l.hint = W.Text(l, 9, 0.5)
         l:SetScript("OnEnter", function(self)
             if not self.id then return end
             local r, g, b = W.Accent()
@@ -610,6 +633,7 @@ PaintPicker = function()
             local nm = ColoredName(r.id)
             if r.lvl and r.lvl > 1 then nm = nm .. " |cff777777" .. r.lvl .. "|r" end
             l.name:SetText(nm)
+            PlaceHint(l.name, l.hint, MatsHint(r.id))
             l:SetAlpha(r.added and 0.45 or 1)
             local have = Have(r.id)
             if r.added and r.added ~= picker.cat.key then
@@ -1067,6 +1091,7 @@ local function NewRow()
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     row.name = W.Text(row, 11, 1)
+    row.hint = W.Text(row, 9, 0.5)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     row.name:SetPoint("RIGHT", row.bags, "LEFT", -8, 0)
 
@@ -1181,7 +1206,7 @@ local function PaintRow(row, cat, e, from)
     if from then
         row.cov:SetText(("covered (%d)"):format(n))
         row.name:SetText(ColoredName(e.id) .. " |cff777777- counted in " .. from.name .. "|r")
-        row.name:SetAlpha(0.6)
+        row.name:SetAlpha(0.6); row.hint:Hide()
         row.bags:SetText("")
         row.acct:SetText("")
         row.each:SetText("")
@@ -1190,6 +1215,7 @@ local function PaintRow(row, cat, e, from)
         return
     end
     row.name:SetText(ColoredName(e.id))
+    PlaceHint(row.name, row.hint, MatsHint(e.id))
     row.name:SetAlpha(n > 0 and 1 or 0.45)
     if not row.qty:HasFocus() then row.qty:SetText(tostring(n)) end
     row.bags:SetText(bagsTxt)

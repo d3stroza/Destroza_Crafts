@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.42.2
+- Raid Prep: items priced by their hand-in mats show what to buy in small grey text behind the name - "(Frostmaul E'ko)" for Juju Might, "(3 hand-in mats)" for the Blasted Lands buffs (the tooltip lists them). The same in the + Add list.
+
 ## v1.42.1
 - Raid Prep: Jujus (soulbound, no AH price) are priced by their E'ko: Juju Power by Winterfall E'ko, Juju Might by Frostmaul E'ko, Flurry by Frostsaber, Ember by Shardtooth, Guile by Wildkin, Chill by Chillwind, Escape by Ice Thistle. Witch Doctor Mau'ari gives 3 Juju for 3 E'ko, so one Juju costs one E'ko. E'ko in your bags count as packed (+N) like the Blasted Lands mats.
 
