@@ -927,7 +927,7 @@ local function RowTooltip(row)
     end
     local acct = ns.AccountCount and ns.AccountCount(e.id)
     if acct then
-        GameTooltip:AddDoubleLine("On your account", acct .. "  |cff888888(bags + banks, all characters)|r", 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine("On your account", acct .. "  |cff888888(bags, banks, mail - all characters)|r", 1, 1, 1, 1, 1, 1)
     end
     local each, how, missing = Price(e.id)
     local n = e.n or 0

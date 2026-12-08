@@ -149,7 +149,7 @@ local function AddCount(t, id, guid, field, n)
     pc[field] = pc[field] + n
 end
 
-local function BuildInventory(excluded)
+local function BuildInventory(excluded, withMail)
     local invFull
     local items, chars = {}, {}
     local euiDB = _G.EllesmereUIBagsInventoryDB
@@ -178,6 +178,21 @@ local function BuildInventory(excluded)
                                 end
                             end
                         end
+                    end
+                    -- Raid Prep counts the mailbox too (Syndicator: mail = items, flat or nested)
+                    if withMail and type(c.mail) == "table" then
+                        local function Walk(t, depth)
+                            for _, it in pairs(t) do
+                                if type(it) == "table" then
+                                    if it.itemID then
+                                        AddCount(items, it.itemID, key, "bags", it.itemCount or 1)
+                                    elseif depth < 3 then
+                                        Walk(it, depth + 1)
+                                    end
+                                end
+                            end
+                        end
+                        Walk(c.mail, 0)
                     end
                     -- WoW Forever keeps the character bank in tabs: bankTabs[tab].slots
                     -- (the old "bank" bags stay empty there)
@@ -246,12 +261,12 @@ local function Inventory()
 end
 
 -- For other tabs (Raid Prep): how many of an item all your characters hold
--- (bags and bank), every character counted. nil = no Syndicator / EllesmereUI data.
+-- (bags, bank and mailbox), every character counted. nil = no Syndicator / EllesmereUI data.
 local accInv, accFull, accT
 function ns.AccountCount(id)
     local now = GetTime()
     if not (accInv and accT and now - accT < 2) then
-        accInv, accFull = BuildInventory({})
+        accInv, accFull = BuildInventory({}, true)
         accT = now
     end
     if not accFull then return nil end

@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.41.2
+- Raid Prep: the Account column missed items in the mailbox (e.g. 1 instead of 11 Flask of the Titans with 10 in the mail). It counts bags, banks and mail of all characters now (Syndicator).
+
 ## v1.41.1
 - Raid Prep: covered rows (an item counted in another category, e.g. Mongoose under Critical Strike) show a grey icon and their full text - "counted in Agility" was cut off.
 
