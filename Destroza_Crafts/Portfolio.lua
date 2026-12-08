@@ -1820,10 +1820,18 @@ local function BuildList()
     pickBtn = W.Button(list, "All characters", 170, 22, function(self)
         local items = { { text = (pickChar and "   " or "|cff50e050>|r ") .. "All characters",
             func = function() pickChar = nil; pickBtn.text:SetText(CharText()); offset = 0; Paint() end } }
-        local lst = {}
+        local lst, meKey = {}, nil
         for key, c in pairs(Inventory().chars or {}) do
             if c.name then lst[#lst + 1] = { key = key, c = c, label = CharDisplay(c) } end
+            if not meKey and IsMe(key, c) then meKey = key end
         end
+        -- the character you are on, right under "All characters" (white)
+        if meKey then
+            items[#items + 1] = { text = (pickChar == meKey and "|cff50e050>|r " or "   ") .. "|cffffffffThis character|r",
+                tip = CharDisplay(Inventory().chars[meKey]),
+                func = function() pickChar = meKey; pickBtn.text:SetText(CharText()); offset = 0; Paint() end }
+        end
+        items[#items + 1] = { text = "|cff777777----------------|r", disabled = true, func = function() end }
         table.sort(lst, function(a, b) return a.label:lower() < b.label:lower() end)
         for _, e in ipairs(lst) do
             items[#items + 1] = { text = (pickChar == e.key and "|cff50e050>|r " or "   ") .. ClassColored(e.c, e.label),

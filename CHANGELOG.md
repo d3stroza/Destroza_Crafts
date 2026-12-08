@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.43.2
+- Portfolio: the character dropdown has "This character" right under "All characters" - no need to find your current character in the long list.
+
 ## v1.43.1
 - Portfolio: a character dropdown left of the search ("All characters" or one character, by first name and surname, in class colour). Picking one shows only what that character holds (bags, bank, mail) with its amount, value and gain; the search then filters by item name.
 
