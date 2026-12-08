@@ -658,7 +658,7 @@ local function TrendMark(r)
     return ""
 end
 
-local function InView(r)
+local function InView(r, noSearch)
     local o = db()
     local v = o.view
     if v == "rebuy" then
@@ -675,11 +675,56 @@ local function InView(r)
     elseif o.cat ~= "all" and r.cat ~= o.cat then
         return false
     end
-    if searchText ~= "" then
+    if searchText ~= "" and not noSearch then
         local hay = SearchHay(r)
         if not (hay and W.SearchMatch(searchWords, hay)) then return false end
     end
     return true
+end
+
+-- Search by character: a search that matches a character's name (or its start)
+-- also lists everything on that character, with that character's amount and value.
+local charLabel            -- names of the matching characters, for the status line
+local function CharMatches()
+    charLabel = nil
+    if searchText == "" then return nil end
+    local stock = Inventory()
+    local set, names = {}, {}
+    for guid, c in pairs(stock.chars or {}) do
+        -- Forever has first names and surnames ("Nilah Destroza"): both count, in
+        -- any order and by their start - "destroza" finds every Destroza,
+        -- "nil des" just Nilah. The realm after "-" is left out.
+        local full = c.full and c.full:match("^[^-]+") or nil
+        local name = c.name or full
+        if name then
+            local hay = W.SearchPrep((name .. " " .. (full or "")):gsub("[-_]", " "))
+            if W.SearchMatch(searchWords, hay) then
+                set[guid] = true
+                names[#names + 1] = (full and full:find(name, 1, true)) and full or name
+            end
+        end
+    end
+    if #names == 0 then return nil end
+    table.sort(names)
+    charLabel = table.concat(names, ", ")
+    return set
+end
+
+local function CharView(r, set)
+    if not r.per then return nil end
+    local n = 0
+    for guid, pc in pairs(r.per) do
+        if set[guid] then n = n + (pc.bags or 0) + (pc.bank or 0) + (pc.mail or 0) end
+    end
+    if n <= 0 then return nil end
+    if n == r.held then return r end
+    local share = (r.held and r.held > 0) and (n / r.held) or 0
+    return setmetatable({
+        held = n,
+        value = r.value and r.value * share,
+        gain = r.gain and r.gain * share,
+        charOnly = true,
+    }, { __index = r })
 end
 
 local SORTERS = {
@@ -700,7 +745,15 @@ local function Rows()
     if o0.view == "slow" then o0.view = "sell" end   -- Slow movers became Consider selling (v1.38.0)
     o0.slowDays = nil
     wipe(display)
-    for _, r in ipairs(all) do if InView(r) then display[#display + 1] = r end end
+    local chars = CharMatches()
+    for _, r in ipairs(all) do
+        if InView(r) then
+            display[#display + 1] = r
+        elseif chars and InView(r, true) then
+            local v = CharView(r, chars)
+            if v then display[#display + 1] = v end
+        end
+    end
     local o = db()
     local key = SORTERS[o.sortKey] and o.sortKey or "gain"
     local get, desc = SORTERS[key], o.sortDesc
@@ -1073,6 +1126,7 @@ function PaintStatus()
     if not full then extra = "   |cffff9933only this character - neither Baganator (Syndicator) nor EllesmereUI Bags found|r" end
     if not m.any then extra = extra .. "   |cffff9933Naowh Ledger is off: no purchase prices|r" end
     if searchText ~= "" then extra = extra .. ("   |cffffd200%d match|r"):format(shown) end
+    if charLabel then extra = extra .. "   |cff88ccffCharacter: " .. charLabel .. " (their amount)|r" end
     status:SetText(ScanBadge() .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
     -- hint instead of an empty list
     local hint = ""
@@ -1718,7 +1772,7 @@ local function BuildList()
     W.Skin(search, 0.6, 0.15, 0.03, 0.025, 0.02)
     local hintText = W.Text(search, 11, 0.4)
     hintText:SetPoint("LEFT", 8, 0)
-    hintText:SetText("Search items...")
+    hintText:SetText("Search items or characters...")
     local clear = CreateFrame("Button", nil, search)
     clear:SetSize(18, 18)
     clear:SetPoint("RIGHT", -2, 0)

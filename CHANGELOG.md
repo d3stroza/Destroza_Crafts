@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.43.0
+- Portfolio: the search finds characters too. Type a character's name - first name, surname or both, in any order, the start is enough ("nil", "destroza", "nil des") - and the list shows everything on that character (bags, bank, mail), with that character's amount, value and gain. The status line names the matching characters. Items whose name matches still show as before.
+
 ## v1.42.4
 - Raid Prep: the Blasted Lands buffs no longer show "(3 hand-in mats)" behind the name - too long. The tooltip still lists the mats; Jujus keep their E'ko behind the name.
 
