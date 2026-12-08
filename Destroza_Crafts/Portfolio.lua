@@ -529,6 +529,17 @@ local function Totals()
 end
 P.Totals = Totals
 
+-- The session's start value is taken the first time the stock is worked out
+-- this session (opening the tab or a new AH scan) - not at login, where going
+-- through every character's stock and the whole Ledger caused a lag spike.
+local function FillSession()
+    local sess = db().session
+    if not (sess and sess.pending) then return end
+    sess.pending = nil
+    sess.v = Totals()
+    sess.g = P.Gold()
+end
+
 -------------------------------------------------------------------------------
 -- Snapshot (each new AH scan): total value for the history, favorite alarm
 -------------------------------------------------------------------------------
@@ -551,6 +562,7 @@ function P.Snapshot(force)
     local fresh = scan ~= o.lastScan
     o.lastScan = scan
     Compute()
+    FillSession()
     local value, basis = Totals()
     if fresh then
         local s = o.snaps
@@ -816,7 +828,7 @@ local function PaintCards()
         if not snap then return label .. " |cff777777-|r" end
         return label .. " " .. Gain(value - snap.v)
     end
-    c.l3:SetText(Since("Session:", o.session and { v = o.session.v }) .. "   " ..
+    c.l3:SetText(Since("Session:", o.session and o.session.v and { v = o.session.v }) .. "   " ..
         Since("7d:", SnapAt(time() - 7 * DAY)) .. "   " .. Since("30d:", SnapAt(time() - 30 * DAY)))
     -- value history bars
     local s = o.snaps
@@ -1087,6 +1099,7 @@ end
 function P.Refresh()
     if not page or not page:IsShown() then return end
     Compute()
+    FillSession()
     Paint()
 end
 
@@ -1947,13 +1960,9 @@ end
 ev:SetScript("OnEvent", function(_, event)
     if not ns.db or not ns.db.portfolio then return end
     if event == "PLAYER_LOGIN" then
-        C_Timer.After(8, function()
-            -- value at the start of this session (for "Session:")
-            Compute()
-            local v = Totals()
-            db().session = { t = time(), v = v, g = P.Gold() }
-            P.Snapshot()
-        end)
+        -- "Session:" starts now; its value is filled in when the stock is first
+        -- worked out (FillSession) - nothing heavy at login
+        db().session = { t = time(), pending = true }
         C_Timer.NewTicker(60, function() P.Snapshot() end)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         C_Timer.After(1, P.Snapshot)

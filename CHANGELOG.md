@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.42.3
+- Performance: no lag spike a few seconds after login any more. Portfolio worked out every character's stock and the whole Naowh Ledger 8 seconds after login, only for the "Session:" start value. That value is now taken the first time Portfolio works out your stock in the session (opening the tab or a new AH scan).
+
 ## v1.42.2
 - Raid Prep: items priced by their hand-in mats show what to buy in small grey text behind the name - "(Frostmaul E'ko)" for Juju Might, "(3 hand-in mats)" for the Blasted Lands buffs (the tooltip lists them). The same in the + Add list.
 
