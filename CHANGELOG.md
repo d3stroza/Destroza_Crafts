@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.42.0
+- Portfolio: new option "Count the mailbox" (on by default). Items waiting in your characters' mailboxes - AH purchases, returned auctions, things mailed to a twink - count as yours (Syndicator). The per-character tooltip shows them as "mail".
+- Transmutes: the reagent lines in the tooltip show "+N on twinks / mail" when more of a reagent sits on other characters or in a mailbox.
+
 ## v1.41.2
 - Raid Prep: the Account column missed items in the mailbox (e.g. 1 instead of 11 Flask of the Titans with 10 in the mail). It counts bags, banks and mail of all characters now (Syndicator).
 

@@ -515,8 +515,12 @@ local function RowTooltip(line)
     GameTooltip:AddLine("Reagents", 1, 0.82, 0)
     for _, part in ipairs(p.parts) do
         local have = C_Item.GetItemCount(part.id, true) or 0
-        GameTooltip:AddDoubleLine(("%dx %s  |cffbbbbbb%s, you have %d|r"):format(part.need,
-            C_Item.GetItemNameByID(part.id) or ("item " .. part.id), part.from == "vendor" and "merchant" or "AH", have),
+        -- on other characters or in a mailbox (Syndicator): a hint, you can't craft with them here
+        local acct = ns.AccountCount and ns.AccountCount(part.id)
+        local away = acct and math.max(0, acct - have) or 0
+        local hint = away > 0 and ("  |cff88ccff+%d on twinks / mail|r"):format(away) or ""
+        GameTooltip:AddDoubleLine(("%dx %s  |cffbbbbbb%s, you have %d|r%s"):format(part.need,
+            C_Item.GetItemNameByID(part.id) or ("item " .. part.id), part.from == "vendor" and "merchant" or "AH", have, hint),
             part.each and ns.Money(part.each * part.need) or "-", 1, 1, 1, 1, 1, 1)
     end
     GameTooltip:AddDoubleLine("Result" .. (p.made > 1 and (" x" .. p.made) or "") .. " (" .. (p.how or "?") .. ")",

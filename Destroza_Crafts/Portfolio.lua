@@ -145,7 +145,7 @@ local function AddCount(t, id, guid, field, n)
     if not e then e = { n = 0, per = {} }; t[id] = e end
     e.n = e.n + n
     local pc = e.per[guid]
-    if not pc then pc = { bags = 0, bank = 0 }; e.per[guid] = pc end
+    if not pc then pc = { bags = 0, bank = 0, mail = 0 }; e.per[guid] = pc end
     pc[field] = pc[field] + n
 end
 
@@ -179,13 +179,13 @@ local function BuildInventory(excluded, withMail)
                             end
                         end
                     end
-                    -- Raid Prep counts the mailbox too (Syndicator: mail = items, flat or nested)
+                    -- the mailbox (Syndicator: mail = items, flat or nested)
                     if withMail and type(c.mail) == "table" then
                         local function Walk(t, depth)
                             for _, it in pairs(t) do
                                 if type(it) == "table" then
                                     if it.itemID then
-                                        AddCount(items, it.itemID, key, "bags", it.itemCount or 1)
+                                        AddCount(items, it.itemID, key, "mail", it.itemCount or 1)
                                     elseif depth < 3 then
                                         Walk(it, depth + 1)
                                     end
@@ -255,7 +255,7 @@ end
 local function Inventory()
     local now = GetTime()
     if inv and invT and now - invT < 1 then return inv, invFull end
-    inv, invFull = BuildInventory(db().exclude)
+    inv, invFull = BuildInventory(db().exclude, db().countMail)
     invT = now
     return inv, invFull
 end
@@ -1273,12 +1273,13 @@ local function RowTooltip(line)
     local stock = Inventory()
     if r.per then
         local per = {}
-        for guid, pc in pairs(r.per) do per[#per + 1] = { guid = guid, n = pc.bags + pc.bank, bags = pc.bags, bank = pc.bank } end
+        for guid, pc in pairs(r.per) do per[#per + 1] = { guid = guid, n = pc.bags + pc.bank + pc.mail, bags = pc.bags, bank = pc.bank, mail = pc.mail } end
         table.sort(per, function(a, b) return a.n > b.n end)
         for i = 1, math.min(6, #per) do
             local e, c = per[i], stock.chars[per[i].guid] or {}
             GameTooltip:AddDoubleLine(ns.ClassColored(c.name or "?", c.class),
-                ("%d  |cff888888(bags %d, bank %d)|r"):format(e.n, e.bags, e.bank), 1, 1, 1, 1, 1, 1)
+                ("%d  |cff888888(bags %d, bank %d%s)|r"):format(e.n, e.bags, e.bank,
+                    e.mail > 0 and (", mail " .. e.mail) or ""), 1, 1, 1, 1, 1, 1)
         end
         if #per > 6 then GameTooltip:AddLine(("+%d more characters"):format(#per - 6), 0.6, 0.6, 0.6) end
     end
@@ -1391,6 +1392,11 @@ local function BuildSidebar(side)
         function(v) db().liquidGold = v; P.Refresh() end,
         "Counts the gold your counted characters carry (liquid gold) into the portfolio value - the live amount "
         .. "of the character you are on, the last saved amount of the others (Syndicator / EllesmereUI Bags)."),
+        W.CHECK_ROW)
+    Place(W.Check(side, "Count the mailbox", function() return db().countMail end,
+        function(v) db().countMail = v; invT = nil; P.Refresh() end,
+        "Items waiting in your characters' mailboxes count as yours: AH purchases, returned auctions, "
+        .. "things you mailed to a twink (as Syndicator saw them when you last opened the mailbox)."),
         W.CHECK_ROW)
     Place(W.Check(side, "Items without purchase price", function() return db().showNoBasis end,
         function(v) db().showNoBasis = v; P.Refresh() end,

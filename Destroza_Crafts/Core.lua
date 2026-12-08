@@ -108,6 +108,7 @@ local DEFAULTS = {
         changeDays = 7,      -- the price change column looks back this many days (1-13)
         alarm = true, alarmPct = 10, sound = true,
         liquidGold = true,   -- the gold on the counted characters counts into the value
+        countMail = true,    -- items in the mailboxes count as owned (Syndicator)
     },
     raid = {                 -- the Raid Prep tab (account-wide data, not part of the settings profiles)
         presets = {},        -- [name] = { cats = { [category] = { { id = itemID, n = per raid night }, ... } } }
