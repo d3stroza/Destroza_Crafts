@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.43.1
+- Portfolio: a character dropdown left of the search ("All characters" or one character, by first name and surname, in class colour). Picking one shows only what that character holds (bags, bank, mail) with its amount, value and gain; the search then filters by item name.
+
 ## v1.43.0
 - Portfolio: the search finds characters too. Type a character's name - first name, surname or both, in any order, the start is enough ("nil", "destroza", "nil des") - and the list shows everything on that character (bags, bank, mail), with that character's amount, value and gain. The status line names the matching characters. Items whose name matches still show as before.
 

@@ -685,6 +685,19 @@ end
 -- Search by character: a search that matches a character's name (or its start)
 -- also lists everything on that character, with that character's amount and value.
 local charLabel            -- names of the matching characters, for the status line
+local pickChar             -- character picked in the dropdown left of the search (key), nil = all
+local pickBtn
+
+-- "Nilah Destroza" (first name and surname, no realm)
+local function CharDisplay(c)
+    local full = c.full and c.full:match("^[^-]+") or nil
+    local name = c.name or full or "?"
+    return (full and full:find(name, 1, true)) and full or name
+end
+local function ClassColored(c, text)
+    local col = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(c.class):upper()]
+    return col and ("|c" .. (col.colorStr or "ffffffff") .. text .. "|r") or text
+end
 local function CharMatches()
     charLabel = nil
     if searchText == "" then return nil end
@@ -700,7 +713,7 @@ local function CharMatches()
             local hay = W.SearchPrep((name .. " " .. (full or "")):gsub("[-_]", " "))
             if W.SearchMatch(searchWords, hay) then
                 set[guid] = true
-                names[#names + 1] = (full and full:find(name, 1, true)) and full or name
+                names[#names + 1] = CharDisplay(c)
             end
         end
     end
@@ -745,8 +758,23 @@ local function Rows()
     if o0.view == "slow" then o0.view = "sell" end   -- Slow movers became Consider selling (v1.38.0)
     o0.slowDays = nil
     wipe(display)
-    local chars = CharMatches()
-    for _, r in ipairs(all) do
+    if pickChar then
+        -- one character picked: everything on it, the search filters by item name
+        local c = (Inventory().chars or {})[pickChar]
+        if not c then pickChar = nil end
+    end
+    if pickChar then
+        charLabel = nil
+        local set = { [pickChar] = true }
+        for _, r in ipairs(all) do
+            if InView(r) then
+                local v = CharView(r, set)
+                if v then display[#display + 1] = v end
+            end
+        end
+    end
+    local chars = not pickChar and CharMatches() or nil
+    for _, r in ipairs(pickChar and {} or all) do
         if InView(r) then
             display[#display + 1] = r
         elseif chars and InView(r, true) then
@@ -1127,6 +1155,10 @@ function PaintStatus()
     if not m.any then extra = extra .. "   |cffff9933Naowh Ledger is off: no purchase prices|r" end
     if searchText ~= "" then extra = extra .. ("   |cffffd200%d match|r"):format(shown) end
     if charLabel then extra = extra .. "   |cff88ccffCharacter: " .. charLabel .. " (their amount)|r" end
+    if pickChar then
+        local c = (Inventory().chars or {})[pickChar]
+        if c then extra = extra .. "   |cff88ccffOnly " .. CharDisplay(c) .. " (their amount)|r" end
+    end
     status:SetText(ScanBadge() .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
     -- hint instead of an empty list
     local hint = ""
@@ -1780,6 +1812,29 @@ local function BuildList()
     clear.t:SetPoint("CENTER")
     clear.t:SetText("x")
     clear:SetScript("OnClick", function() search:SetText(""); search:ClearFocus() end)
+    -- character dropdown left of the search
+    local function CharText()
+        local c = pickChar and (Inventory().chars or {})[pickChar]
+        return (c and ClassColored(c, CharDisplay(c)) or "All characters") .. "  |cff888888v|r"
+    end
+    pickBtn = W.Button(list, "All characters", 170, 22, function(self)
+        local items = { { text = (pickChar and "   " or "|cff50e050>|r ") .. "All characters",
+            func = function() pickChar = nil; pickBtn.text:SetText(CharText()); offset = 0; Paint() end } }
+        local lst = {}
+        for key, c in pairs(Inventory().chars or {}) do
+            if c.name then lst[#lst + 1] = { key = key, c = c, label = CharDisplay(c) } end
+        end
+        table.sort(lst, function(a, b) return a.label:lower() < b.label:lower() end)
+        for _, e in ipairs(lst) do
+            items[#items + 1] = { text = (pickChar == e.key and "|cff50e050>|r " or "   ") .. ClassColored(e.c, e.label),
+                func = function() pickChar = e.key; pickBtn.text:SetText(CharText()); offset = 0; Paint() end }
+        end
+        W.OpenMenu("Character", items)
+    end, "Show only what one character holds (bags, bank, mail), with its amount and value. "
+        .. "The search then filters by item name. You can also type a character's name into the search.")
+    pickBtn:SetPoint("RIGHT", search, "LEFT", -6, 0)
+    pickBtn.text:SetText(CharText())
+
     search:SetScript("OnTextChanged", function(self)
         local t = self:GetText() or ""
         hintText:SetShown(t == "" and not self:HasFocus())
