@@ -660,6 +660,180 @@ local function SetActive(name)
     R.Refresh()
 end
 
+
+-------------------------------------------------------------------------------
+-- Import / export: "DRP1:" + presets joined by "|"
+--   preset = name;cat=id*n,id*n;cat=...   (name with %XX for % ; | = , * : and spaces)
+-------------------------------------------------------------------------------
+local CODE_PREFIX = "DRP1:"
+local function Esc(t) return (t:gsub("[%%;|=,%*:%s]", function(c) return ("%%%02X"):format(c:byte()) end)) end
+local function Unesc(t) return (t:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
+
+local function EncodePreset(name, p)
+    local parts = { Esc(name) }
+    for _, c in ipairs(D.CATS) do
+        local list = p.cats and p.cats[c.key]
+        if list and #list > 0 then
+            local es = {}
+            for _, e in ipairs(list) do es[#es + 1] = e.id .. "*" .. (e.n or 0) end
+            parts[#parts + 1] = c.key .. "=" .. table.concat(es, ",")
+        end
+    end
+    return table.concat(parts, ";")
+end
+
+function R.Export(names)
+    local out = {}
+    for _, name in ipairs(names) do
+        local p = db().presets[name]
+        if p then out[#out + 1] = EncodePreset(name, p) end
+    end
+    return CODE_PREFIX .. table.concat(out, "|")
+end
+
+-- -> { { name = , cats = {} }, ... } or nil, error
+function R.Decode(text)
+    text = strtrim(text or ""):gsub("%s+", "")
+    if text:sub(1, #CODE_PREFIX) ~= CODE_PREFIX then return nil, "This is not a Raid Prep code (it starts with " .. CODE_PREFIX .. ")." end
+    local list = {}
+    for chunk in text:sub(#CODE_PREFIX + 1):gmatch("[^|]+") do
+        local fields = {}
+        for f in chunk:gmatch("[^;]+") do fields[#fields + 1] = f end
+        local name = fields[1] and Unesc(fields[1])
+        if name and name ~= "" then
+            local p = { name = name, cats = {} }
+            for i = 2, #fields do
+                local key, rest = fields[i]:match("^(%w+)=(.*)$")
+                if key then
+                    if not D.BY_KEY[key] then key = "special" end
+                    p.cats[key] = p.cats[key] or {}
+                    for id, n in rest:gmatch("(%d+)%*(%d+)") do
+                        table.insert(p.cats[key], { id = tonumber(id), n = math.min(MAX_QTY, tonumber(n)) })
+                    end
+                end
+            end
+            list[#list + 1] = p
+        end
+    end
+    if #list == 0 then return nil, "The code holds no preset." end
+    return list
+end
+
+local function FreeName(name)
+    local presets = db().presets
+    if not presets[name] then return name end
+    local i = 2
+    while presets[name .. " (" .. i .. ")"] do i = i + 1 end
+    return name .. " (" .. i .. ")"
+end
+
+-- Imports one after the other; a name that exists asks for a new one.
+local function ImportList(list, i, done)
+    i, done = i or 1, done or {}
+    local p = list[i]
+    if not p then
+        if #done > 0 then
+            SetActive(done[#done])
+            print(TAG .. ("Imported %d preset%s: %s"):format(#done, #done == 1 and "" or "s", table.concat(done, ", ")))
+        end
+        return
+    end
+    local function Store(name)
+        if db().presets[name] then
+            print(TAG .. "A preset named " .. name .. " exists already.")
+            return ImportList(list, i, done)
+        end
+        db().presets[name] = { cats = p.cats }
+        tidied[db().presets[name]] = nil
+        done[#done + 1] = name
+        ImportList(list, i + 1, done)
+    end
+    if db().presets[p.name] then
+        Ask("Import preset", p.name .. " exists already. Name for the imported preset:", FreeName(p.name), Store)
+    else
+        Store(p.name)
+    end
+end
+
+-- Text window for codes (export: read and copy; import: paste)
+local codeWin
+local function CodeWindow(title, info, text, onOk)
+    if not codeWin then
+        local f = CreateFrame("Frame", "DestrozaRaidPrepCode", UIParent)
+        f:SetSize(460, 240)
+        f:SetPoint("CENTER", 0, 80)
+        f:SetFrameStrata("DIALOG")
+        f:SetToplevel(true)
+        f:EnableMouse(true)
+        W.Skin(f, 0.97, 0.15)
+        tinsert(UISpecialFrames, "DestrozaRaidPrepCode")
+        f.title = W.Text(f, 13, 1)
+        f.title:SetPoint("TOPLEFT", 12, -10)
+        f.info = W.Text(f, 11, 0.75)
+        f.info:SetPoint("TOPLEFT", 12, -30)
+        f.info:SetPoint("RIGHT", -12, 0)
+        f.info:SetWordWrap(true)
+        local holder = CreateFrame("Frame", nil, f)
+        holder:SetPoint("TOPLEFT", 12, -52)
+        holder:SetPoint("BOTTOMRIGHT", -12, 42)
+        W.Skin(holder, 0.6, 0.15, 0.03, 0.025, 0.02)
+        local sf = CreateFrame("ScrollFrame", nil, holder)
+        sf:SetPoint("TOPLEFT", 6, -6)
+        sf:SetPoint("BOTTOMRIGHT", -6, 6)
+        local box = CreateFrame("EditBox", nil, sf)
+        box:SetMultiLine(true)
+        box:SetAutoFocus(false)
+        box:SetFont(W.FontPath(), 11, "")
+        box:SetTextColor(1, 1, 1, 1)
+        box:SetWidth(420)
+        box:SetScript("OnEscapePressed", function() f:Hide() end)
+        sf:SetScrollChild(box)
+        sf:EnableMouseWheel(true)
+        sf:SetScript("OnMouseWheel", function(self, d)
+            local max = math.max(0, box:GetHeight() - self:GetHeight())
+            self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - d * 30)))
+        end)
+        holder:EnableMouse(true)
+        holder:SetScript("OnMouseDown", function() box:SetFocus() end)
+        f.box = box
+        f.ok = W.Button(f, "Import", 90, 22, function()
+            local cb = f.onOk
+            local t = box:GetText()
+            f:Hide()
+            if cb then cb(t) end
+        end)
+        f.ok:SetPoint("BOTTOMRIGHT", -12, 10)
+        f.close = W.Button(f, "Close", 90, 22, function() f:Hide() end)
+        f.close:SetPoint("RIGHT", f.ok, "LEFT", -6, 0)
+        codeWin = f
+    end
+    local f = codeWin
+    f.title:SetText(title)
+    f.info:SetText(info or "")
+    f.onOk = onOk
+    f.ok:SetShown(onOk and true or false)
+    f.close.text:SetText(onOk and "Cancel" or "Close")
+    f.close:ClearAllPoints()
+    if onOk then f.close:SetPoint("RIGHT", f.ok, "LEFT", -6, 0) else f.close:SetPoint("BOTTOMRIGHT", -12, 10) end
+    f.box:SetText(text or "")
+    f:Show()
+    f.box:SetFocus()
+    f.box:HighlightText()
+end
+
+local function ExportDialog(names, label)
+    CodeWindow("Export " .. label, "Ctrl+A, Ctrl+C to copy. Import it in Raid Prep (Presets > Import...) on any account.",
+        R.Export(names))
+end
+
+local function ImportDialog()
+    CodeWindow("Import presets", "Paste a Raid Prep code (Ctrl+V). It can hold one preset or several.", "", function(text)
+        local list, err = R.Decode(text)
+        if not list then print(TAG .. err) return end
+        ImportList(list)
+    end)
+end
+
 local function PresetMenu()
     local r = db()
     local active = ActiveName()
@@ -709,6 +883,13 @@ local function PresetMenu()
             if r.default == active then r.default = SortedNames()[1] end
             R.Refresh()
         end }
+    items[#items + 1] = { text = "|cff777777----------------|r", disabled = true, func = function() end }
+    items[#items + 1] = { text = "Export " .. active .. "...", tip = "A code to copy - share it or keep it as a backup.",
+        func = function() ExportDialog({ active }, active) end }
+    items[#items + 1] = { text = "Export all presets...", tip = "One code with every preset (" .. count .. ").",
+        func = function() ExportDialog(SortedNames(), "all presets") end }
+    items[#items + 1] = { text = "Import...", tip = "Paste a Raid Prep code. A name that exists already asks for a new one.",
+        func = ImportDialog }
     W.OpenMenu("Presets (account-wide)", items)
 end
 

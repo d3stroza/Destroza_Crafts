@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.41.0
+- Raid Prep: import and export presets. The Presets menu has "Export <preset>...", "Export all presets..." and "Import...". Export shows a short code (starts with DRP1:) to copy - share it or keep it as a backup; Import takes such a code with one or several presets. A preset whose name exists already asks for a new name (suggests "Name (2)").
+
 ## v1.40.0
 - Raid Prep: new category **Critical Strike** (max 2% total). Elixir of the Grizzly, the Mongoose and the Owl fill it, and every elixir whose effect names +2% crit (Elixir of Sages, of the Whale) is found in game.
 - Raid Prep: items that fill more than one category are counted once. Pick Grizzly in Strength and Critical Strike fills itself ("covered", counted in Strength); the same for Phalanx (Health + Armor), Ferocity (Strength + Agility), Cunning (Agility + Intellect) and Elixir of the Sages. Presets that held one item twice keep only its first entry.
