@@ -1,8 +1,10 @@
 # Changelog
 
+## v1.41.1
+- Raid Prep: covered rows (an item counted in another category, e.g. Mongoose under Critical Strike) show a grey icon and their full text - "counted in Agility" was cut off.
+
 ## v1.41.0
 - Raid Prep: import and export presets. The Presets menu has "Export <preset>...", "Export all presets..." and "Import...". Export shows a short code (starts with DRP1:) to copy - share it or keep it as a backup; Import takes such a code with one or several presets. A preset whose name exists already asks for a new name (suggests "Name (2)").
-- Raid Prep: covered rows (an item counted in another category, e.g. Mongoose under Critical Strike) show a grey icon and their full text - "counted in Agility" was cut off.
 
 ## v1.40.0
 - Raid Prep: new category **Critical Strike** (max 2% total). Elixir of the Grizzly, the Mongoose and the Owl fill it, and every elixir whose effect names +2% crit (Elixir of Sages, of the Whale) is found in game.
