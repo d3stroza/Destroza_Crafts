@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.42.1
+- Raid Prep: Jujus (soulbound, no AH price) are priced by their E'ko: Juju Power by Winterfall E'ko, Juju Might by Frostmaul E'ko, Flurry by Frostsaber, Ember by Shardtooth, Guile by Wildkin, Chill by Chillwind, Escape by Ice Thistle. Witch Doctor Mau'ari gives 3 Juju for 3 E'ko, so one Juju costs one E'ko. E'ko in your bags count as packed (+N) like the Blasted Lands mats.
+
 ## v1.42.0
 - Portfolio: new option "Count the mailbox" (on by default). Items waiting in your characters' mailboxes - AH purchases, returned auctions, things mailed to a twink - count as yours (Syndicator). The per-character tooltip shows them as "mail".
 - Transmutes: the reagent lines in the tooltip show "+N on twinks / mail" when more of a reagent sits on other characters or in a mailbox.

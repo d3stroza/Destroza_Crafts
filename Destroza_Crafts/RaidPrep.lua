@@ -294,7 +294,8 @@ local function Price(id)
             if p then sum = sum + p * m[2] else missing = missing + 1 end
         end
         if missing == #recipe then return nil, "mats", missing end
-        return sum, "mats", missing
+        -- one turn-in can give several (Winterspring: 3 E'ko -> 3 Juju)
+        return math.floor(sum / (recipe.yield or 1) + 0.5), "mats", missing
     end
     local p = Market(id)
     if p then return p, "ah" end
@@ -304,7 +305,7 @@ local function Have(id)
     return C_Item.GetItemCount(id, false, false) or 0
 end
 
--- How many more you could turn in with the mats in your bags.
+-- How many more you could get with the mats in your bags (turn-ins x what each gives).
 local function TurnIns(id)
     local recipe = D.MADE_FROM[id]
     if not recipe then return 0 end
@@ -313,7 +314,7 @@ local function TurnIns(id)
         local n = math.floor(Have(m[1]) / m[2])
         best = best and math.min(best, n) or n
     end
-    return best or 0
+    return (best or 0) * (recipe.yield or 1)
 end
 
 -------------------------------------------------------------------------------
@@ -934,15 +935,19 @@ local function RowTooltip(row)
     if how == "free" then
         GameTooltip:AddDoubleLine("Price", "free - " .. D.FREE[e.id], 1, 1, 1, 0.7, 0.7, 0.7)
     elseif how == "mats" then
-        GameTooltip:AddLine("No AH price of its own - priced by the hand-in mats:", 0.85, 0.85, 0.85, true)
-        for _, m in ipairs(D.MADE_FROM[e.id]) do
+        local recipe = D.MADE_FROM[e.id]
+        local yield = recipe.yield or 1
+        GameTooltip:AddLine(yield > 1
+            and ("No AH price of its own - priced by the hand-in mats (one turn-in gives %d):"):format(yield)
+            or "No AH price of its own - priced by the hand-in mats:", 0.85, 0.85, 0.85, true)
+        for _, m in ipairs(recipe) do
             local p = Market(m[1])
             GameTooltip:AddDoubleLine(("  %dx %s  |cff888888(%d in bags)|r"):format(m[2], ColoredName(m[1]), Have(m[1])),
                 p and ns.Money(p * m[2]) or "|cff777777no price|r", 1, 1, 1, 1, 1, 1)
         end
         if (missing or 0) > 0 then GameTooltip:AddLine("Some mats have no AH price - the price is too low.", 1, 0.6, 0.2, true) end
         local ti = TurnIns(e.id)
-        if ti > 0 then GameTooltip:AddLine(("Your mats are enough for %d more turn-in%s."):format(ti, ti == 1 and "" or "s"), 0.4, 1, 0.4) end
+        if ti > 0 then GameTooltip:AddLine(("Your mats in the bags are good for %d more."):format(ti), 0.4, 1, 0.4) end
     elseif each then
         GameTooltip:AddDoubleLine("Naowh market price", ns.Money(each), 1, 1, 1, 1, 1, 1)
     else
@@ -1348,7 +1353,7 @@ local function BuildSidebar(side)
     Head("Packing")
     Place(W.Check(side, "Count hand-in mats as packed", function() return db().countMats end,
         function(v) db().countMats = v; Paint() end,
-        "Blasted Lands: mats in your bags for a turn-in count as packed (yellow, +N = turn-ins your mats are good for) - you still have to hand them in."), W.CHECK_ROW)
+        "Blasted Lands buffs and Jujus: mats (E'ko) in your bags count as packed (yellow, +N = how many your mats are good for) - you still have to hand them in."), W.CHECK_ROW)
 
     Head("Note")
     local help = W.Text(side, 11, 0.7)

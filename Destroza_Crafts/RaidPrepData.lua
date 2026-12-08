@@ -113,6 +113,17 @@ D.MADE_FROM = {
     [8424] = { { GIZZARD, 10 }, { JOWL, 2 } },                 -- Gizzard Gum (+25 Spirit)
 }
 
+-- Jujus (Witch Doctor Mau'ari, Everlook, repeatable): 3 E'ko of the right kind
+-- give 3 Juju - so one Juju costs one E'ko. The Juju itself is soulbound.
+local function Juju(eko) return { { eko, 3 }, yield = 3 } end
+D.MADE_FROM[12451] = Juju(12431)   -- Juju Power   <- Winterfall E'ko
+D.MADE_FROM[12460] = Juju(12436)   -- Juju Might   <- Frostmaul E'ko
+D.MADE_FROM[12450] = Juju(12430)   -- Juju Flurry  <- Frostsaber E'ko
+D.MADE_FROM[12455] = Juju(12432)   -- Juju Ember   <- Shardtooth E'ko
+D.MADE_FROM[12458] = Juju(12433)   -- Juju Guile   <- Wildkin E'ko
+D.MADE_FROM[12457] = Juju(12434)   -- Juju Chill   <- Chillwind E'ko
+D.MADE_FROM[12459] = Juju(12435)   -- Juju Escape  <- Ice Thistle E'ko
+
 -- Made by a class for free (no price, nothing to buy).
 D.FREE = {
     [9421] = "Made by a Warlock",   -- Major Healthstone
