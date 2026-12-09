@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.44.0
+- Writs: updated for the patch of 9 Dec 2026.
+  - Craftsman's Writs are one-time quests now (were daily). A writ counts as done when the game marks its quest completed or you handed it in since the patch; it no longer comes back after the daily reset. "done today" reads "done".
+  - Reputation: Journeyman 175 (was 75), Expert 225 (was 125), Artisan 300 (was 200). Values learned from hand-ins before the patch and QuestieDB's old values are only used to tell the tier; a hand-in after the patch teaches the new value.
+  - Coin pouch: up to 1g / 2g 50s / 6g now. The averages learned before the patch are dropped once; new hand-ins teach the new ones.
+  - Expert writs need level 20 and Artisan writs level 35: below that they stay out of the plan (the status line counts them).
+
 ## v1.43.2
 - Portfolio: the character dropdown has "This character" right under "All characters" - no need to find your current character in the long list.
 

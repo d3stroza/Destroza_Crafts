@@ -50,7 +50,7 @@ local function StepDone(step)
         return true
     elseif step.kind == "handin" then
         for _, id in ipairs(step.writs or {}) do
-            if not WR.DoneToday(id) then return false end
+            if not WR.Done(id) then return false end
         end
         return true
     elseif step.kind == "crates" then
@@ -433,7 +433,7 @@ local function Paint()
                 cc.pouch:SetText(ns.Money(d.pouch))
                 cc.per:SetText(ns.Money(math.max(0, d.net / d.rep)))
                 Net(-d.net)
-                local state = WR.DoneToday(d.id) and "|cff40ff40done today|r"
+                local state = WR.Done(d.id) and "|cff40ff40done|r"
                     or d.logged and "|cffffd200accepted|r" or d.own and "|cffbbbbbbin bags|r" or ""
                 cc.state:SetText(state)
                 line.itemText = ("%dx %s"):format(need, itemName)
@@ -453,14 +453,15 @@ local function Paint()
         if st then parts[#parts + 1] = ("%s: |cffffffff%s|r %d / %d"):format(st.name, st.label or "?", st.value - st.low, st.high - st.low) end
         if why then
             local w = {}
-            if why.done > 0 then w[#w + 1] = why.done .. " done today" end
+            if why.done > 0 then w[#w + 1] = why.done .. " done" end
+            if (why.level or 0) > 0 then w[#w + 1] = why.level .. " need a higher level (Expert 20, Artisan 35)" end
             if why.noPrice > 0 then w[#w + 1] = why.noPrice .. " not on the AH" end
             if why.noCustomer > 0 then w[#w + 1] = why.noCustomer .. " with unknown customer spot" end
             if #w > 0 then parts[#parts + 1] = "|cffbbbbbb" .. table.concat(w, ", ") .. "|r" end
             local p = SelectedPlan()
             local target = tonumber(db().target) or 0
             if p and target > 0 and p.rep < target then
-                parts[#parts + 1] = ("|cffff8040only %d of %d rep reachable today|r"):format(p.rep, target)
+                parts[#parts + 1] = ("|cffff8040only %d of %d rep reachable with the writs left|r"):format(p.rep, target)
             end
         end
     end
@@ -496,7 +497,7 @@ function WR.Plan()
         emptyText:SetText(err or "No Waylaid Crates known yet.")
     else
         plans, why = WR.PlanRep(target)
-        emptyText:SetText(target > 0 and "No writs you could hand in today - scan the AH with Naowh."
+        emptyText:SetText(target > 0 and "No writs left you could hand in - scan the AH with Naowh."
             or "No writs in your bags.\nType a rep target and press Plan to buy some.")
     end
     offset = 0

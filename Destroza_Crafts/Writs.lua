@@ -23,9 +23,15 @@ ns.Writs = WR
 local TAG = "|cffffd200Destroza Writs:|r "
 local AH_CUT = 0.05
 
--- Reputation per writ tier when nothing better is known (public guides, launch week).
-local TIER_REP = { J = 75, E = 125, A = 200 }
-local TIER_POUCH = { J = 3300, E = 7000, A = 7500 }   -- coin pouch, copper, until learned
+-- Patch of 9 Dec 2026: writs are one-time quests (were daily), more reputation
+-- and bigger coin pouches, Expert from level 20, Artisan from level 35.
+local PATCH_T = 1796774400            -- 2026-12-09 00:00 UTC: what was learned before is old
+local TIER_REP = { J = 175, E = 225, A = 300 }
+-- coin pouch (copper) until learned: "up to" 1g / 2g 50s / 6g, scaled like the old averages
+local TIER_POUCH = { J = 6600, E = 17500, A = 22500 }
+local TIER_LEVEL = { J = 1, E = 20, A = 35 }
+-- reputation a writ paid -> its tier (old and new values)
+local REP_TIER = { { 75, "J" }, { 125, "E" }, { 175, "J" }, { 200, "A" }, { 225, "E" }, { 300, "A" } }
 local TIER_NAME = { J = "Journeyman", E = "Expert", A = "Artisan" }
 
 -- Waylaid Crates: Favor by tier, doubled for an uncommon (green) crate; the
@@ -174,9 +180,14 @@ local function Tier(info)
     local name = C_Item.GetItemNameByID(info.id)
     -- Not in the writ's name: by the reputation it paid or QuestieDB's,
     -- else guessed from the requested item's level.
-    local rep = info.repLearned or info.repQuestie
+    local rep = info.repLearned and info.repLearned / (info.learnedBonus or 1) or info.repQuestie
     if rep then
-        if rep >= 180 then return "A" elseif rep >= 110 then return "E" else return "J" end
+        local best, bestD
+        for _, e in ipairs(REP_TIER) do
+            local d = math.abs(rep - e[1])
+            if not bestD or d < bestD then best, bestD = e[2], d end
+        end
+        return best
     end
     local lvl = info.item and select(4, C_Item.GetItemInfo(info.item))
     if lvl then
@@ -234,7 +245,11 @@ local function BuildWrits()
                 info.map, info.x, info.y, info.source = l.map, l.x, l.y, "learned"
             end
             if l.count then info.count = l.count end
-            if l.rep then info.repLearned = l.rep end
+            if l.rep then
+                info.repLearned = l.rep
+                info.learnedBonus = l.learnedBonus
+                info.repNew = (l.repT or 0) >= PATCH_T   -- paid after the patch: the real new value
+            end
             if l.quest then info.quest = l.quest; writByQuest[l.quest] = id end
         end
     end
@@ -250,12 +265,26 @@ function WR.Invalidate() writs = nil end
 local function Diplomat() return 1 + (db().diplomat or 0) * 0.02 end
 
 function WR.Rep(info)
-    local base = info.repLearned and info.repLearned / (info.learnedBonus or 1) or info.repQuestie
+    -- only a hand-in after the patch tells the new value; older ones (and
+    -- QuestieDB) only tell the tier
+    local base = info.repNew and info.repLearned / (info.learnedBonus or 1) or nil
     local tier = Tier(info)
     return math.floor((base or TIER_REP[tier]) * Diplomat() + 0.5), base == nil
 end
 
+-- Expert writs need level 20, Artisan level 35 (patch of 9 Dec 2026).
+function WR.LevelOK(info)
+    return (UnitLevel("player") or 1) >= (TIER_LEVEL[(Tier(info))] or 1)
+end
+
+local function PouchesAfterPatch()
+    -- coin pouches learned before the patch were smaller: forget them once
+    local s = db()
+    if (s.pouchPatch or 0) < PATCH_T then s.pouch = {}; s.pouchPatch = PATCH_T end
+end
+
 function WR.Pouch(info)
+    PouchesAfterPatch()
     local tier = Tier(info)
     local p = db().pouch[tier]
     return p and p.n > 0 and math.floor(p.sum / p.n) or TIER_POUCH[tier], tier
@@ -264,7 +293,7 @@ end
 function WR.TierName(info) return TIER_NAME[(Tier(info))] end
 
 -------------------------------------------------------------------------------
--- Daily limit: each writ once a day (per character)
+-- Done: since the patch of 9 Dec 2026 each writ is a one-time quest (per character)
 -------------------------------------------------------------------------------
 local function LastReset()
     local left = GetQuestResetTime and GetQuestResetTime()
@@ -280,10 +309,21 @@ local function Char()
     return db().chars[guid]
 end
 
-function WR.DoneToday(id)
-    local t = Char().done[id]
-    return t and t >= LastReset()
+local function QuestDone(quest)
+    if not quest then return false end
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then return C_QuestLog.IsQuestFlaggedCompleted(quest) and true or false end
+    if IsQuestFlaggedCompleted then return IsQuestFlaggedCompleted(quest) and true or false end
+    return false
 end
+
+-- Handed in for good: the game marks the quest done, or you handed it in since the patch.
+function WR.Done(id)
+    local t = Char().done[id]
+    if t and t >= PATCH_T then return true end
+    local info = (writs or WR.All())[id]
+    return QuestDone(info and info.quest)
+end
+WR.DoneToday = WR.Done   -- old name, still used in places
 
 -------------------------------------------------------------------------------
 -- What you have: writs in the bags, accepted writs, requested items
@@ -409,15 +449,17 @@ end
 -------------------------------------------------------------------------------
 -- Candidates for a reputation plan
 -------------------------------------------------------------------------------
--- One entry per writ you could hand in today.
+-- One entry per writ you could still hand in (one-time quests).
 function WR.Candidates()
     wipe(craftMemo)
     local s = db()
     local logged = InLog()
-    local out, why = {}, { done = 0, noPrice = 0, noCustomer = 0 }
+    local out, why = {}, { done = 0, level = 0, noPrice = 0, noCustomer = 0 }
     for id, info in pairs(WR.All()) do
-        if WR.DoneToday(id) then
+        if WR.Done(id) then
             why.done = why.done + 1
+        elseif not WR.LevelOK(info) then
+            why.level = why.level + 1
         else
             local own = Count(id) > 0 or logged[id]
             local need = math.max(1, info.count or 1)
@@ -874,6 +916,7 @@ local function LearnTurnIn(questID, xp, money)
     Char().done[id] = GetServerTime()
     local info = WR.All()[id]
     local tier = info and Tier(info) or "J"
+    PouchesAfterPatch()
     if money and money > 0 then
         local p = db().pouch[tier] or { sum = 0, n = 0 }
         db().pouch[tier] = p
@@ -895,6 +938,7 @@ local function LearnRep(msg)
         local l = Learned(pendingTurnIn.id)
         l.rep = amount
         l.learnedBonus = Diplomat()
+        l.repT = GetServerTime()
         WR.Invalidate()
     end
     pendingTurnIn = nil
