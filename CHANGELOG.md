@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.49.1
+- Raid Prep mini view: right-click an item to put it on Naowh's Shopping List - what is missing, what is missing minus what your account holds, or the planned amount. Blasted Lands buffs and Jujus put their hand-in mats on the list.
+
 ## v1.49.0
 - Raid Prep mini view: **"For:"** picks whose packing list it shows - this character or one of your twinks. For a twink it uses the preset picked on that character and counts its bags, its mailbox and the mail you send it right now, so you see what is still missing while you mail consumables over.
   - Mail you send counts at once until the twink opens its mailbox (Syndicator tracks that itself; with EllesmereUI or Naowh as the source Raid Prep keeps it).

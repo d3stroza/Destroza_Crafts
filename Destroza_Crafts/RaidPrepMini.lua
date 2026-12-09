@@ -159,8 +159,27 @@ local function RowTooltip(row)
         GameTooltip:AddDoubleLine(("Missing %d"):format(l.short), ns.Money(l.each * l.short), 1, 0.4, 0.4, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Shift-click: link", 0.55, 0.55, 0.55)
+    GameTooltip:AddLine("Right-click: Shopping List  ·  Shift-click: link", 0.55, 0.55, 0.55)
     GameTooltip:Show()
+end
+
+-- Right-click on a row: put this item on Naowh's Shopping List.
+function M.RowMenu(l)
+    local acct = ns.AccountCount and ns.AccountCount(l.id)
+    local elsewhere = acct and math.max(0, acct - l.have) or 0
+    local items = {}
+    local function Add(text, n, tip)
+        items[#items + 1] = { text = text:format(n), tip = tip, func = function() R.ShopItem(l.id, n) end }
+    end
+    if l.short > 0 then
+        Add("Missing: %d", l.short, "What is still missing for this list.")
+        local buy = math.max(0, l.short - elsewhere)
+        if elsewhere > 0 and buy > 0 and buy < l.short then
+            Add("Missing, minus your account: %d", buy, "Leaves out what your other characters, banks or mail hold - fetch that.")
+        end
+    end
+    Add("Planned amount: %d", l.n, "The full amount of this list, whatever you have.")
+    W.OpenMenu(R.ColoredName(l.id), items)
 end
 
 local function NewRow(i)
@@ -199,7 +218,13 @@ local function NewRow(i)
         self.bg:SetColorTexture(self.r or 0, self.g or 0, self.b or 0, self.tint or 0)
         GameTooltip:Hide()
     end)
-    row:SetScript("OnClick", function(self)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" and self.l then
+            GameTooltip:Hide()
+            M.RowMenu(self.l)
+            return
+        end
         if IsShiftKeyDown() and self.l then
             local link = select(2, C_Item.GetItemInfo(self.l.id))
             if link then ChatEdit_InsertLink(link) end

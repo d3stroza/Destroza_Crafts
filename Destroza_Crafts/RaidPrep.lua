@@ -482,6 +482,25 @@ function R.Shop(target)
     end
 end
 
+-- One item onto Naowh's Shopping List (mini view, right-click). Hand-in buffs
+-- (Blasted Lands, Jujus) put their mats on the list instead.
+function R.ShopItem(id, n)
+    local nf = ns.Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
+    if not n or n <= 0 then return end
+    local recipe = D.MADE_FROM[id]
+    local name = ColoredName(id)
+    if recipe then
+        local turns = math.ceil(n / (recipe.yield or 1))
+        for _, m in ipairs(recipe) do shop.AddItem(m[1], turns * m[2]) end
+        print(TAG .. ("mats for %dx %s added to Naowh's Shopping List."):format(n, name))
+    else
+        shop.AddItem(id, n)
+        print(TAG .. ("%dx %s added to Naowh's Shopping List."):format(n, name))
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Name prompt (new / copy / rename preset)
 -------------------------------------------------------------------------------
