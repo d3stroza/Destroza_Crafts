@@ -555,8 +555,10 @@ function M.Attach()
         pcall(MailFrameTab_OnClick, nil, 2)
         return C_Timer.After(0.15, function() if SendMailFrame:IsVisible() then M.Attach() end end)
     end
-    if SendMailNameEditBox and (SendMailNameEditBox:GetText() or "") == "" then
+    -- the mail is for this twink: its whole name (first name and surname) into To
+    if SendMailNameEditBox then
         SendMailNameEditBox:SetText(target.label or target.first or "")
+        SendMailNameEditBox:SetCursorPosition(0)
     end
     local queue = {}
     for _, l in ipairs(M.sendable or {}) do

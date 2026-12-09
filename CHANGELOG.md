@@ -2,6 +2,7 @@
 
 ## v1.51.2
 - Raid Prep mini view: the twink picked under "For:" now stays on every character you log onto, until you close the mini view with x - gather its consumables from all your bank characters. On the twink itself the mini view shows its own list.
+- Attach always writes the twink's name into To (before, only when To was empty).
 
 ## v1.51.1
 - Raid Prep mini view: Attach now shows as soon as a mailbox is open (it only showed when the Send Mail tab was open at the last update) and switches to Send Mail itself. Withdraw and Attach know the bank and mailbox state even when the mini view opens later.
