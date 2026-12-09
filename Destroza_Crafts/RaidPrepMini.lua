@@ -213,6 +213,9 @@ end
 
 local function Build()
     frame = CreateFrame("Frame", "Destroza_RaidPrepMini", UIParent)
+    -- a new frame starts shown: hide it, so Toggle's Show runs OnShow (that
+    -- registers the bag events - without it the list never updated)
+    frame:Hide()
     frame:SetSize(WIDTH, 200)
     frame:SetFrameStrata("MEDIUM")
     frame:SetClampedToScreen(true)

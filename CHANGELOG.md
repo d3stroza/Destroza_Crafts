@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.48.3
+- Fixed: the Raid Prep mini view did not update when items moved into or out of your bags (from the bank, mail, looting, using them).
+
 ## v1.48.2
 - Fixed: the Skill-Up Tracker opened on every character once it was open on one - on a twink without that profession it planned a route from skill 0. Whether the Tracker is open is now saved per character.
 - Skill-Up: the planned profession and a manual start skill are saved per character too. Each character starts with its own profession; your main keeps its current choice.
