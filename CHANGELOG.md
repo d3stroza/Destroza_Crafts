@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.51.3
+- Raid Prep mini view: the right-click menu says what it does ("Add missing (N) to Shopping List" ...).
+- Menus: an option's tooltip shows beside the menu instead of behind it.
+
 ## v1.51.2
 - Raid Prep mini view: the twink picked under "For:" now stays on every character you log onto, until you close the mini view with x - gather its consumables from all your bank characters. On the twink itself the mini view shows its own list.
 - Attach always writes the twink's name into To (before, only when To was empty).

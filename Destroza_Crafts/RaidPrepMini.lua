@@ -194,14 +194,14 @@ function M.RowMenu(l)
         items[#items + 1] = { text = text:format(n), tip = tip, func = function() R.ShopItem(l.id, n) end }
     end
     if l.short > 0 then
-        Add("Missing: %d", l.short, "What is still missing for this list.")
+        Add("Add missing (%d) to Shopping List", l.short, "Puts what is still missing for this list on Naowh's Shopping List.")
         local buy = math.max(0, l.short - elsewhere)
         if elsewhere > 0 and buy > 0 and buy < l.short then
-            Add("Missing, minus your account: %d", buy, "Leaves out what your other characters, banks or mail hold - fetch that.")
+            Add("Add missing minus account (%d)", buy, "Leaves out what your other characters, banks or mail hold - fetch that instead.")
         end
     end
-    Add("Planned amount: %d", l.n, "The full amount of this list, whatever you have.")
-    W.OpenMenu(R.ColoredName(l.id), items)
+    Add("Add planned amount (%d)", l.n, "The full amount of this list, whatever you have already.")
+    W.OpenMenu("Shopping List: " .. R.ColoredName(l.id), items)
 end
 
 local function NewRow(i)

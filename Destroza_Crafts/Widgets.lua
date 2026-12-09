@@ -915,10 +915,14 @@ function W.OpenMenu(title, items)
                 local ar, ag, ab = W.Accent()
                 if not self.it.disabled then self.hl:SetColorTexture(ar, ag, ab, 0.25) end
                 if self.it.tip then
-                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    -- beside the menu, not over it (both sit in the TOOLTIP strata)
+                    GameTooltip:SetOwner(menu, "ANCHOR_NONE")
+                    GameTooltip:ClearAllPoints()
+                    GameTooltip:SetPoint("TOPLEFT", menu, "TOPRIGHT", 4, 0)
                     GameTooltip:AddLine(self.it.text, 1, 1, 1)
                     GameTooltip:AddLine(self.it.tip, 0.85, 0.85, 0.85, true)
                     GameTooltip:Show()
+                    GameTooltip:SetFrameLevel(menu:GetFrameLevel() + 20)
                 end
             end)
             l:SetScript("OnLeave", function(self) self.hl:SetColorTexture(0, 0, 0, 0); GameTooltip:Hide() end)
