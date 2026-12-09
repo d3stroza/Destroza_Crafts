@@ -26,11 +26,16 @@ local function db() return R.DB() end
 
 -------------------------------------------------------------------------------
 -- Which character the list is for: this one, or a twink you mail consumables
--- to. Kept per character (ns.cdb.raidMiniTarget = { key, first, label }).
+-- to. Account-wide (db().miniTarget = { key, first, label }): it stays on
+-- every character you log onto - you gather for that twink from your bank
+-- characters - until you close the mini view with x. On the twink itself the
+-- mini view shows its own list.
 -------------------------------------------------------------------------------
 local function Target()
-    local t = ns.cdb and ns.cdb.raidMiniTarget
+    local t = R.DB().miniTarget
     if type(t) ~= "table" or not t.key then return nil end
+    local me = UnitName("player")
+    if me and t.first and me:lower() == tostring(t.first):lower() then return nil end
     return t
 end
 
@@ -121,8 +126,7 @@ local function ForText(target)
 end
 
 local function SetTarget(c)
-    if not ns.cdb then return end
-    ns.cdb.raidMiniTarget = c and { key = c.key, first = c.first, label = c.label, colored = c.colored } or nil
+    R.DB().miniTarget = c and { key = c.key, first = c.first, label = c.label, colored = c.colored } or nil
     offset = 0
     M.Paint()
 end
@@ -439,7 +443,8 @@ local function Build()
         frame:SetPoint("RIGHT", UIParent, "RIGHT", -260, 40)
     end
 
-    local close = HeadButton("x", 14, nil, nil, function() M.Toggle(false) end)
+    -- x closes it and forgets the twink; next time it starts on this character
+    local close = HeadButton("x", 14, nil, nil, function() R.DB().miniTarget = nil; M.Toggle(false) end)
     close:SetPoint("TOPRIGHT", -4, -4)
     -- maximize: back to the big window on the Raid Prep tab, the mini view closes
     local max = HeadButton("[ ]", 12, "Maximize", "Opens Destroza Crafts on the Raid Prep tab and closes the mini view.",
@@ -462,7 +467,7 @@ local function Build()
         .. "bought again - fetch it. Blasted Lands buffs and Jujus: their hand-in mats go on the list.")
     frame.forBtn = W.Button(frame, "For: This character", 100, 20, ForMenu,
         "Whose packing list: this character, or a twink you mail consumables to. For a twink it counts its bags, "
-        .. "its mailbox and what you mail it now, with the preset picked on that character.")
+        .. "its mailbox and what you mail it now, with the preset picked on that character. The pick stays on every character until you close this window with x.")
     frame.forBtn:SetPoint("TOPLEFT", 8, -30)
     frame.forBtn:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
     shop:SetPoint("TOPRIGHT", -8, -56)
