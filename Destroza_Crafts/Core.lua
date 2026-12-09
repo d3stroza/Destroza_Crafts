@@ -136,7 +136,7 @@ local DEFAULTS = {
         craftOwn = false,    -- make reagents like bolts or vials yourself when that is cheaper
         subtractOwned = true,-- materials you already have don't go on the Shopping List
         showMats = false,    -- the Materials drawer is open
-        trackerShown = false,-- the Skill-Up Tracker window is open
+        trackerShown = false,-- old: the Tracker was open (now per character, ns.cdb.trackerShown)
         trackerDone = true,  -- the Tracker lists finished steps (struck through)
         tracker = {},        -- where the Tracker sits
         done = {},           -- [profID] = finished steps of the route (shown greyed out)           -- crafts allowed per cooldown recipe (transmutes, Mooncloth, ...); 0 = never

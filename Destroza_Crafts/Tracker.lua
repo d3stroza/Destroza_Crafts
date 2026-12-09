@@ -499,10 +499,22 @@ function T.Sync(recompute)
     Paint()
 end
 
+-- Open or not is kept per character (1.48.2) - account-wide it popped up on
+-- every twink, with a route for a profession the twink doesn't have.
+local function Shown()
+    local c = ns.cdb
+    if not c then return false end
+    if c.trackerShown == nil then
+        -- from older versions: only where the planned profession is learned
+        c.trackerShown = (db().trackerShown and ns.Skill(SU().Profession())) and true or false
+    end
+    return c.trackerShown
+end
+
 function T.Toggle(show)
     if not frame then Build() end
     if show == nil then show = not frame:IsShown() end
-    db().trackerShown = show and true or false
+    if ns.cdb then ns.cdb.trackerShown = show and true or false end
     frame:SetShown(show)
     -- the mini view replaces the big window
     if show then
@@ -512,8 +524,8 @@ function T.Toggle(show)
 end
 
 function T.Init()
-    if db().trackerShown then
+    if Shown() then
         -- Give Naowh a moment to load its data after login.
-        C_Timer.After(3, function() if db().trackerShown then T.Toggle(true) end end)
+        C_Timer.After(3, function() if Shown() then T.Toggle(true) end end)
     end
 end

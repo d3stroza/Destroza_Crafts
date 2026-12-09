@@ -36,6 +36,19 @@ SU.TOOL_ITEMS = TOOL_ITEMS
 SU.qtyPrice = {}        -- [itemID] = price per unit for the amount the route needs (AH listings)
 
 local function db() return ns.db.su end
+-- Per character (1.48.2): the profession you plan and a manual start skill.
+-- Older versions kept them account-wide - a twink then planned the main's
+-- profession from skill 0.
+local function cdb()
+    local c = ns.cdb or {}
+    if not c.suInit and ns.cdb and ns.skills and next(ns.skills) then
+        c.suInit = true
+        local s = ns.db.su
+        if s.prof and ns.Skill(s.prof) then c.suProf = s.prof end
+        if s.current and s.currentProf and ns.Skill(s.currentProf) then c.suCurrent, c.suCurrentProf = s.current, s.currentProf end
+    end
+    return c
+end
 
 -------------------------------------------------------------------------------
 -- Data
@@ -795,8 +808,8 @@ local function OptimiseAH(profID, cands, from, to, cap)
 end
 
 function SU.Profession()
-    local s = db()
-    if s.prof and ns.PROF_BY_ID[s.prof] then return s.prof end
+    local c = cdb()
+    if c.suProf and ns.PROF_BY_ID[c.suProf] then return c.suProf end
     for id in pairs(ns.skills or {}) do
         if id ~= 186 and id ~= 129 then return id end
     end
@@ -806,8 +819,8 @@ end
 function SU.StartSkill(profID)
     local plan = SU.Plan(profID)
     if plan then return plan.from end
-    local s = db()
-    if s.current and s.currentProf == profID then return s.current end
+    local c = cdb()
+    if c.suCurrent and c.suCurrentProf == profID then return c.suCurrent end
     return math.max(1, ns.Skill(profID) or 1)
 end
 
@@ -991,7 +1004,7 @@ function SU.Compute()
     -- Target at or below the start: nothing to do (an empty route).
     local to = plan and plan.to or math.max(from, db().target)
     local prev = SU.route and { route = SU.route, profID = SU.profID, from = SU.from, live = SU.live }
-    SU.live = not plan and not (db().current and db().currentProf == profID)
+    SU.live = not plan and not (cdb().suCurrent and cdb().suCurrentProf == profID)
     if SU.live and prev and prev.live then Remember(prev, profID, from) end
     SU.profID, SU.from, SU.to = profID, from, to
     SU.rodOwned = profID == ENCHANTING and SU.RodOwned() or 99
@@ -1289,7 +1302,7 @@ local function StatusText()
         local r, g, b = W.Accent()
         parts[#parts + 1] = ("|cff%02x%02x%02xroute locked|r |cffbbbbbb(your skill %s)|r"):format(r * 255, g * 255, b * 255, live or "?")
     elseif live then
-        parts[#parts + 1] = db().current and ("|cffbbbbbbyour skill %d (route starts at your setting)|r"):format(live)
+        parts[#parts + 1] = cdb().suCurrent and ("|cffbbbbbbyour skill %d (route starts at your setting)|r"):format(live)
             or ("|cffbbbbbbfollows your skill (%d)|r"):format(live)
     end
     local s = db()
@@ -1984,9 +1997,9 @@ local function BuildSidebar(side, area)
     Head("Professions")
     for _, p in ipairs(ns.PROFESSIONS) do
         local row = W.Check(side, p.name, function() return SU.Profession() == p.id end, function()
-            if db().prof == p.id then return end
-            db().prof = p.id
-            db().current = nil
+            if SU.Profession() == p.id then return end
+            cdb().suProf = p.id
+            cdb().suCurrent = nil
             offset = 0
             for _, w in ipairs(widgets) do if w.Update then w:Update() end end
             QueueRefresh()
@@ -2023,7 +2036,7 @@ local function BuildSidebar(side, area)
             local prof = SU.Profession()
             local mine = math.max(1, ns.Skill(prof) or 1)
             -- back at your own skill: follow it again
-            if from == mine then db().current = nil else db().current, db().currentProf = from, prof end
+            if from == mine then cdb().suCurrent = nil else cdb().suCurrent, cdb().suCurrentProf = from, prof end
             db().target = to
             QueueRefresh()
         end,
@@ -2033,7 +2046,7 @@ local function BuildSidebar(side, area)
             "Route locked: unlock it to change start or target."), 42)
     local half = math.floor((SIDEBAR_W - 20 - 6) / 2)
     local mine = W.Button(side, "Start: my skill", half, 18, function()
-        db().current = nil
+        cdb().suCurrent = nil
         for _, w in ipairs(widgets) do if w.Update then w:Update() end end
         QueueRefresh()
     end, "The route starts at your current skill and follows it while you craft.")

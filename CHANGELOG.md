@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.48.2
+- Fixed: the Skill-Up Tracker opened on every character once it was open on one - on a twink without that profession it planned a route from skill 0. Whether the Tracker is open is now saved per character.
+- Skill-Up: the planned profession and a manual start skill are saved per character too. Each character starts with its own profession; your main keeps its current choice.
+
 ## v1.48.1
 - Account stock (Portfolio, Raid Prep, Transmutes): Naowh QoL's **Alt Item Counts** is now a source too, after Syndicator and EllesmereUI Bags. With only Naowh installed you get every character's bags, bank and mail (as Naowh last saw them) - turn on Alt Item Counts in Naowh QoL.
 - Raid Prep tooltips: with Naowh's Alt Item Counts on, only the account sum is added - Naowh lists the characters in the item tooltip already.
