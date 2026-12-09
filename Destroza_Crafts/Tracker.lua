@@ -226,6 +226,27 @@ local function Build()
     close:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6) end)
     close:SetScript("OnClick", function() T.Toggle(false) end)
 
+    -- maximize: back to the big window on the Skill-Up tab, the tracker closes
+    local max = CreateFrame("Button", nil, frame)
+    max:SetSize(20, 20)
+    max:SetPoint("RIGHT", close, "LEFT", -2, 0)
+    max.text = W.Text(max, 12, 0.6)
+    max.text:SetPoint("CENTER")
+    max.text:SetText("[ ]")
+    max:SetScript("OnEnter", function(self)
+        self.text:SetTextColor(1, 1, 1, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Maximize", 1, 1, 1)
+        GameTooltip:AddLine("Opens Destroza Crafts on the Skill-Up tab and closes the tracker.", 0.85, 0.85, 0.85, true)
+        GameTooltip:Show()
+    end)
+    max:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6); GameTooltip:Hide() end)
+    max:SetScript("OnClick", function()
+        T.Toggle(false)
+        local big = _G.Destroza_VendorCraftsFrame
+        if not (big and big:IsShown() and ns.db.page == "skill") then ns.OpenPage("skill") end
+    end)
+
     -- Profession, skill and a bar towards the target
     frame.prof = W.Text(frame, 11, 0.9)
     frame.prof:SetPoint("TOPLEFT", 10, -28)
@@ -483,6 +504,11 @@ function T.Toggle(show)
     if show == nil then show = not frame:IsShown() end
     db().trackerShown = show and true or false
     frame:SetShown(show)
+    -- the mini view replaces the big window
+    if show then
+        local big = _G.Destroza_VendorCraftsFrame
+        if big and big:IsShown() then big:Hide() end
+    end
 end
 
 function T.Init()

@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.47.0
+- Skill-Up Tracker (mini view): a maximize button ([ ]) next to the close button opens Destroza Crafts on the Skill-Up tab and closes the tracker. Opening the tracker closes the big window.
+
 ## v1.46.0
 - Writs: the new one-time quests at the supply camp (Dokimi / Marcy Baker) are planned in while you have not done them:
   - "You're Hired!" (after Shipping Label): 3 stocked Waylaid Crates for 3000 reputation. The plan takes the cheapest crate to stock (as on the Favor page), puts the crates and their filling on the Shopping List and adds a quest step to the route.
