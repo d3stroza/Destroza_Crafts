@@ -346,9 +346,7 @@ function ns.AccountPer(id)
     return out
 end
 
--- Tooltip lines: the account total, then one line per character (at most 8).
--- Naowh's Alt Item Counts on: Naowh lists the characters in every item tooltip
--- already ("Total owned"), so only the sum is added here.
+-- Naowh's Alt Item Counts lists the characters in every item tooltip.
 local function NaowhCountsOn()
     local nf = ns.Naowh()
     local S = nf and nf.QoLSettings
@@ -357,13 +355,43 @@ local function NaowhCountsOn()
     return ok and on and true or false
 end
 
-function ns.AccountTooltip(tt, id)
+-- Another addon already lists the item on your characters in this tooltip
+-- (Baganator/Syndicator, EllesmereUI's tooltip counts, Naowh's Alt Item
+-- Counts)? Then we add nothing. Checked by its setting where we know it, and
+-- by looking for one of your character names in the lines already there.
+local function OthersShowCounts(tt, per)
+    if NaowhCountsOn() then return true end
+    local edb = _G.EllesmereUIDB
+    if edb and edb.bagTooltipCounts == true and _G.EllesmereUIBagsInventoryDB then return true end
+    local names = {}
+    for _, c in pairs(accInv.chars or {}) do
+        local first = c.name and tostring(c.name):match("^[^%s%-]+")
+        if first and #first > 2 then names[#names + 1] = first end
+    end
+    if #names == 0 then return false end
+    local tname = tt.GetName and tt:GetName()
+    for i = 2, (tt.NumLines and tt:NumLines() or 0) do
+        local left = tname and _G[tname .. "TextLeft" .. i]
+        local text = left and left:GetText()
+        if text then
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            for _, n in ipairs(names) do
+                if text:find(n, 1, true) then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- Tooltip lines: the account total, then one line per character (at most 8).
+function ns.AccountTooltip(tt, id, spacer)
     local per = ns.AccountPer(id)
     if not per then return end
+    if OthersShowCounts(tt, per) then return end
+    if spacer then tt:AddLine(" ") end
     local total = 0
     for _, p in ipairs(per) do total = total + p.n end
     tt:AddDoubleLine("On your account", total .. "  |cff888888(bags, banks, mail)|r", 1, 0.82, 0, 1, 1, 1)
-    if NaowhCountsOn() then return end
     for i = 1, math.min(8, #per) do
         local p = per[i]
         local parts = {}

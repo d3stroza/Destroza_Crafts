@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.48.4
+- Raid Prep tooltips: when another addon already lists the item on your characters (Baganator/Syndicator, EllesmereUI's tooltip counts, Naowh's Alt Item Counts), Raid Prep adds no account lines of its own.
+
 ## v1.48.3
 - Fixed: the Raid Prep mini view did not update when items moved into or out of your bags (from the bank, mail, looting, using them).
 

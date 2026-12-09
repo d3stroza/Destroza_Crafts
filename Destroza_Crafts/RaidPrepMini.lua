@@ -50,8 +50,7 @@ local function RowTooltip(row)
         GameTooltip:AddLine(("Your hand-in mats are good for %d more."):format(l.mats), 1, 0.82, 0, true)
     end
     if ns.AccountTooltip then
-        GameTooltip:AddLine(" ")
-        ns.AccountTooltip(GameTooltip, l.id)
+        ns.AccountTooltip(GameTooltip, l.id, true)
     end
     if l.short > 0 and l.each then
         GameTooltip:AddLine(" ")
