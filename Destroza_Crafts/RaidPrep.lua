@@ -372,6 +372,74 @@ local function Recalc()
     return t
 end
 
+-- For the mini view: every planned line of the active preset, in category order.
+-- { cat, id, n, have, mats, short, each, how } - covered items are not repeated.
+function R.Lines()
+    local out = {}
+    for _, c in ipairs(D.CATS) do
+        for _, e in ipairs(CatList(c.key)) do
+            local n = e.n or 0
+            if n > 0 then
+                local have = Have(e.id)
+                local mats = (db().countMats and TurnIns(e.id)) or 0
+                local each, how = Price(e.id)
+                out[#out + 1] = { cat = c, id = e.id, n = n, have = have, mats = mats,
+                    short = math.max(0, n - have - mats), each = each, how = how }
+            end
+        end
+    end
+    return out
+end
+R.ActiveName = ActiveName
+R.Totals = function() return Recalc() end
+R.ColoredName = ColoredName
+R.Info = Info
+R.Have = Have
+R.DB = db
+
+-- Missing lines onto Naowh's Shopping List. What your other characters hold
+-- (bags, banks, mail) is not bought again - fetch it. Hand-in buffs (Blasted
+-- Lands, Jujus) put their mats on the list instead.
+function R.Shop()
+    local nf = ns.Naowh()
+    local shop = nf and nf.Professions and nf.Professions.Shopping
+    if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
+    local want, fetch = {}, 0
+    for _, l in ipairs(R.Lines()) do
+        if l.short > 0 and l.how ~= "free" then
+            local acct = ns.AccountCount and ns.AccountCount(l.id)
+            local elsewhere = acct and math.max(0, acct - l.have) or 0
+            local buy = math.max(0, l.short - elsewhere)
+            fetch = fetch + (l.short - buy)
+            local recipe = D.MADE_FROM[l.id]
+            if recipe and buy > 0 then
+                local turns = math.ceil(buy / (recipe.yield or 1))
+                for _, m in ipairs(recipe) do want[m[1]] = (want[m[1]] or 0) + turns * m[2] end
+            elseif buy > 0 then
+                want[l.id] = (want[l.id] or 0) + buy
+            end
+        end
+    end
+    -- hand-in mats in your bags: already counted when "Count hand-in mats as packed" is on
+    local isMat = {}
+    if not db().countMats then
+        for _, r in pairs(D.MADE_FROM) do for _, m in ipairs(r) do isMat[m[1]] = true end end
+    end
+    local lines = 0
+    for id, n in pairs(want) do
+        if isMat[id] then n = math.max(0, n - Have(id)) end
+        if n > 0 then shop.AddItem(id, n); lines = lines + 1 end
+    end
+    if lines > 0 then
+        print(TAG .. ("%d lines added to Naowh's Shopping List."):format(lines))
+    elseif fetch == 0 then
+        print(TAG .. "nothing to buy - you have it all.")
+    end
+    if fetch > 0 then
+        print(TAG .. ("%d more are on your other characters, banks or mail - fetch them instead of buying."):format(fetch))
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Name prompt (new / copy / rename preset)
 -------------------------------------------------------------------------------
@@ -950,10 +1018,7 @@ local function RowTooltip(row)
         for _, k in ipairs(cov) do names[#names + 1] = D.BY_KEY[k] and D.BY_KEY[k].name or k end
         GameTooltip:AddLine("Fills: " .. table.concat(names, " + "), 0.85, 0.85, 0.85, true)
     end
-    local acct = ns.AccountCount and ns.AccountCount(e.id)
-    if acct then
-        GameTooltip:AddDoubleLine("On your account", acct .. "  |cff888888(bags, banks, mail - all characters)|r", 1, 1, 1, 1, 1, 1)
-    end
+    if ns.AccountTooltip then ns.AccountTooltip(GameTooltip, e.id) end
     local each, how, missing = Price(e.id)
     local n = e.n or 0
     if how == "free" then
@@ -1408,9 +1473,12 @@ local function BuildList(list)
     presetBtn.text:SetPoint("LEFT", 10, 0)
     presetBtn.text:SetPoint("RIGHT", -10, 0)
     presetBtn.text:SetJustifyH("LEFT")
+    local mini = W.Button(topBar, "Mini view", 84, 22, function() if R.Mini then R.Mini.Toggle(true) end end,
+        "A small list of this preset to keep open in the game: what is packed, what is still missing. Closes this window.")
+    mini:SetPoint("RIGHT", 0, 0)
     status = W.Text(topBar, 11, 1)
     status:SetPoint("LEFT", presetBtn, "RIGHT", 14, 0)
-    status:SetPoint("RIGHT", topBar, "RIGHT", -4, 0)
+    status:SetPoint("RIGHT", mini, "LEFT", -10, 0)
 
     local holder = CreateFrame("Frame", nil, list)
     holder:SetPoint("TOPLEFT", 0, -32)
@@ -1471,6 +1539,7 @@ end
 ev:SetScript("OnEvent", function() R.QueuePaint() end)
 
 function R.Refresh()
+    if R.Mini then R.Mini.Sync() end
     if not page then return end
     Paint()
     if picker and picker:IsShown() then PaintPicker() end

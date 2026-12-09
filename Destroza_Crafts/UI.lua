@@ -2171,6 +2171,7 @@ BINDING_NAME_DESTROZACRAFTS_BROKER = "Portfolio"
 BINDING_NAME_DESTROZACRAFTS_WRITS = "Writs"
 BINDING_NAME_DESTROZACRAFTS_RAID = "Raid Prep"
 BINDING_NAME_DESTROZACRAFTS_TRACKER = "Skill-Up Mini-Tracker"
+BINDING_NAME_DESTROZACRAFTS_RAIDMINI = "Raid Prep mini view"
 
 function ns.OpenPage(key)
     if not key then return ns.Toggle() end

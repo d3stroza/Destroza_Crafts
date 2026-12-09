@@ -116,6 +116,8 @@ local DEFAULTS = {
         char = {},           -- ["Name - Realm"] = preset this character uses
         hideEmpty = false,   -- only categories with picked items
         countMats = true,    -- Blasted Lands: mats in the bags count as packed
+        miniShown = false,   -- the mini view is open (reopens after login)
+        miniHidePacked = false, -- mini view: hide what is packed
     },
     su = {                   -- the Skill-Up Crafts tab
         target = 300,
@@ -435,6 +437,7 @@ f:SetScript("OnEvent", function(_, event, name)
         end
         ns.InitMinimap()
         if ns.SUTracker then ns.SUTracker.Init() end
+        if ns.Raid and ns.Raid.Mini then ns.Raid.Mini.Init() end
         ns.QueueSaveMe()
     elseif event ~= "ADDON_LOADED" then
         ns.QueueSaveMe(event ~= "SKILL_LINES_CHANGED" and event ~= "CHAT_MSG_SKILL")

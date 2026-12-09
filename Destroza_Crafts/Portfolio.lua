@@ -260,6 +260,17 @@ local function Inventory()
     return inv, invFull
 end
 
+-- "Nilah Destroza" (first name and surname, no realm)
+local function CharDisplay(c)
+    local full = c.full and c.full:match("^[^-]+") or nil
+    local name = c.name or full or "?"
+    return (full and full:find(name, 1, true)) and full or name
+end
+local function ClassColored(c, text)
+    local col = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(c.class):upper()]
+    return col and ("|c" .. (col.colorStr or "ffffffff") .. text .. "|r") or text
+end
+
 -- For other tabs (Raid Prep): how many of an item all your characters hold
 -- (bags, bank and mailbox), every character counted. nil = no Syndicator / EllesmereUI data.
 local accInv, accFull, accT
@@ -272,6 +283,41 @@ function ns.AccountCount(id)
     if not accFull then return nil end
     local e = accInv.items[id]
     return e and e.n or 0
+end
+
+-- Who holds it: { { name = coloured name, n, bags, bank, mail }, ... } most first.
+-- nil = no Syndicator / EllesmereUI data.
+function ns.AccountPer(id)
+    if ns.AccountCount(id) == nil then return nil end
+    local e, out = accInv.items[id], {}
+    if not e then return out end
+    for key, pc in pairs(e.per) do
+        local n = pc.bags + pc.bank + pc.mail
+        if n > 0 then
+            local c = accInv.chars[key] or {}
+            out[#out + 1] = { name = ClassColored(c, CharDisplay(c)), n = n, bags = pc.bags, bank = pc.bank, mail = pc.mail }
+        end
+    end
+    table.sort(out, function(a, b) return a.n > b.n end)
+    return out
+end
+
+-- Tooltip lines: the account total, then one line per character (at most 8).
+function ns.AccountTooltip(tt, id)
+    local per = ns.AccountPer(id)
+    if not per then return end
+    local total = 0
+    for _, p in ipairs(per) do total = total + p.n end
+    tt:AddDoubleLine("On your account", total .. "  |cff888888(bags, banks, mail)|r", 1, 0.82, 0, 1, 1, 1)
+    for i = 1, math.min(8, #per) do
+        local p = per[i]
+        local parts = {}
+        if p.bags > 0 then parts[#parts + 1] = "bags " .. p.bags end
+        if p.bank > 0 then parts[#parts + 1] = "bank " .. p.bank end
+        if p.mail > 0 then parts[#parts + 1] = "mail " .. p.mail end
+        tt:AddDoubleLine("  " .. p.name, p.n .. "  |cff888888(" .. table.concat(parts, ", ") .. ")|r", 1, 1, 1, 1, 1, 1)
+    end
+    if #per > 8 then tt:AddLine(("  +%d more characters"):format(#per - 8), 0.6, 0.6, 0.6) end
 end
 P.Inventory = Inventory
 
@@ -688,16 +734,6 @@ local charLabel            -- names of the matching characters, for the status l
 local pickChar             -- character picked in the dropdown left of the search (key), nil = all
 local pickBtn
 
--- "Nilah Destroza" (first name and surname, no realm)
-local function CharDisplay(c)
-    local full = c.full and c.full:match("^[^-]+") or nil
-    local name = c.name or full or "?"
-    return (full and full:find(name, 1, true)) and full or name
-end
-local function ClassColored(c, text)
-    local col = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(c.class):upper()]
-    return col and ("|c" .. (col.colorStr or "ffffffff") .. text .. "|r") or text
-end
 local function CharMatches()
     charLabel = nil
     if searchText == "" then return nil end

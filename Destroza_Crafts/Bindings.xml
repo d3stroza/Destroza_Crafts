@@ -20,6 +20,9 @@
     <Binding name="DESTROZACRAFTS_RAID" category="ADDONS">
         DestrozaCrafts_Open("raid")
     </Binding>
+    <Binding name="DESTROZACRAFTS_RAIDMINI" category="ADDONS">
+        DestrozaCrafts_RaidMini()
+    </Binding>
     <Binding name="DESTROZACRAFTS_TRACKER" category="ADDONS">
         DestrozaCrafts_Tracker()
     </Binding>

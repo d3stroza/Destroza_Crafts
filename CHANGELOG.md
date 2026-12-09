@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.48.0
+- Raid Prep: new **mini view** ("Mini view" top right on the tab, or a key binding). A small window with the active preset (name in the title): every planned item with in bags / planned (green packed, yellow = hand-in mats cover it, red missing) and +N = what your other characters, banks and mail hold on top (blue when that would be enough - fetch it).
+  - Switch "Hide packed" shows only what is still missing; the footer shows Packed x/y and what is still to buy.
+  - "Shopping List" puts what is missing on Naowh's Shopping List. What your account holds elsewhere is not bought again; Blasted Lands buffs and Jujus put their hand-in mats on the list.
+  - Opening it closes the big window; [ ] opens the Raid Prep tab again. It stays open after a reload.
+- Raid Prep tooltips (tab and mini view) list on which characters the account stock is - bags, bank and mail per character.
+
 ## v1.47.0
 - Skill-Up Tracker (mini view): a maximize button ([ ]) next to the close button opens Destroza Crafts on the Skill-Up tab and closes the tracker. Opening the tracker closes the big window.
 
