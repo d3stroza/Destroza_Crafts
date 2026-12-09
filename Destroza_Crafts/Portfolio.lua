@@ -3,7 +3,8 @@
 --
 -- Nothing to enter by hand:
 --  * Stock: bags and bank of every character from Syndicator (Baganator's
---    data addon) or EllesmereUI's offline inventory (EllesmereUIBagsInventoryDB);
+--    data addon), EllesmereUI's offline inventory (EllesmereUIBagsInventoryDB)
+--    or Naowh QoL's Alt Item Counts, in that order;
 --    without either only this character.
 --  * Purchase prices: Naowh Forever's Ledger (AH and vendor purchases and
 --    sales of all your characters). Cost basis = moving average: every
@@ -149,6 +150,21 @@ local function AddCount(t, id, guid, field, n)
     pc[field] = pc[field] + n
 end
 
+-- Naowh QoL's Alt Item Counts, only when it has counted bags (the option is on).
+local function NaowhAlts()
+    local nf = ns.Naowh()
+    local acc = nf and nf.AccountSettings and nf.AccountSettings()
+    local alts = acc and acc.alts
+    if type(alts) ~= "table" then return nil end
+    for _, list in pairs(alts) do
+        if type(list) == "table" then
+            for _, c in pairs(list) do
+                if type(c) == "table" and type(c.bags) == "table" then return alts end
+            end
+        end
+    end
+end
+
 local function BuildInventory(excluded, withMail)
     local invFull
     local items, chars = {}, {}
@@ -236,8 +252,36 @@ local function BuildInventory(excluded, withMail)
             end
         end
         invFull = true
+    elseif NaowhAlts() then
+        -- Naowh QoL's Alt Item Counts: alts[realm-faction][name] = { class, money,
+        -- bags = { [id] = n }, bank = { ... }, mail = { ... } } - bank and mail as
+        -- last seen there
+        local nf = ns.Naowh()
+        local mine = nf.AltName and nf.AltName()
+        local here = nf.AltRealm and nf.AltRealm()
+        for realm, list in pairs(NaowhAlts()) do
+            if type(list) == "table" then
+                for name, c in pairs(list) do
+                    if type(c) == "table" then
+                        local key = "naowh:" .. realm .. ":" .. name
+                        chars[key] = { name = name, full = name, class = c.class, money = tonumber(c.money),
+                            me = (list == here and name == mine) or nil }
+                        if not excluded[key] then
+                            for _, field in ipairs(withMail and { "bags", "bank", "mail" } or { "bags", "bank" }) do
+                                if type(c[field]) == "table" then
+                                    for id, n in pairs(c[field]) do
+                                        if type(id) == "number" and type(n) == "number" then AddCount(items, id, key, field, n) end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        invFull = true
     else
-        -- neither Syndicator nor EllesmereUI Bags: only what this character carries
+        -- no Syndicator, EllesmereUI Bags or Naowh Alt Item Counts: only what this character carries
         invFull = false
         local guid = UnitGUID("player") or "me"
         chars[guid] = { name = UnitName("player"), class = select(2, UnitClass("player")) }
@@ -272,7 +316,7 @@ local function ClassColored(c, text)
 end
 
 -- For other tabs (Raid Prep): how many of an item all your characters hold
--- (bags, bank and mailbox), every character counted. nil = no Syndicator / EllesmereUI data.
+-- (bags, bank and mailbox), every character counted. nil = no Syndicator / EllesmereUI / Naowh data.
 local accInv, accFull, accT
 function ns.AccountCount(id)
     local now = GetTime()
@@ -286,7 +330,7 @@ function ns.AccountCount(id)
 end
 
 -- Who holds it: { { name = coloured name, n, bags, bank, mail }, ... } most first.
--- nil = no Syndicator / EllesmereUI data.
+-- nil = no Syndicator / EllesmereUI / Naowh data.
 function ns.AccountPer(id)
     if ns.AccountCount(id) == nil then return nil end
     local e, out = accInv.items[id], {}
@@ -303,12 +347,23 @@ function ns.AccountPer(id)
 end
 
 -- Tooltip lines: the account total, then one line per character (at most 8).
+-- Naowh's Alt Item Counts on: Naowh lists the characters in every item tooltip
+-- already ("Total owned"), so only the sum is added here.
+local function NaowhCountsOn()
+    local nf = ns.Naowh()
+    local S = nf and nf.QoLSettings
+    if not (S and S.Get) then return false end
+    local ok, on = pcall(function() return S.Get("enabled") and S.Get("altCounts") end)
+    return ok and on and true or false
+end
+
 function ns.AccountTooltip(tt, id)
     local per = ns.AccountPer(id)
     if not per then return end
     local total = 0
     for _, p in ipairs(per) do total = total + p.n end
     tt:AddDoubleLine("On your account", total .. "  |cff888888(bags, banks, mail)|r", 1, 0.82, 0, 1, 1, 1)
+    if NaowhCountsOn() then return end
     for i = 1, math.min(8, #per) do
         local p = per[i]
         local parts = {}
@@ -542,7 +597,7 @@ end
 -- WoW Forever: characters have a surname and Syndicator keys them by the
 -- ruleset ("Name Surname-Ruleset"), not by "Name-Realm" - ask Syndicator first.
 local function IsMe(key, c)
-    if key == UnitGUID("player") then return true end
+    if key == UnitGUID("player") or c.me then return true end
     local syn = _G.Syndicator and _G.Syndicator.API
     local cur = syn and syn.GetCurrentCharacter and syn.GetCurrentCharacter()
     if cur then return key == cur end
@@ -671,7 +726,7 @@ local COLS = {
 }
 local COL_TIPS = {
     item = "Click: sort by name.",
-    held = "How many you own on all counted characters (bags and bank, as Baganator/Syndicator or EllesmereUI Bags last saw them).",
+    held = "How many you own on all counted characters (bags and bank, as Baganator/Syndicator, EllesmereUI Bags or Naowh's Alt Item Counts last saw them).",
     avg = "What you paid per item on average (Naowh Ledger: AH and vendor purchases). Moving average: sales take out at the average.",
     net = "Naowh market price minus the 5% AH cut - what one sells for now.",
     value = "Qty x Now.",
@@ -1187,7 +1242,7 @@ function PaintStatus()
     local _, full = Inventory()
     local shown = #display
     local extra = ""
-    if not full then extra = "   |cffff9933only this character - neither Baganator (Syndicator) nor EllesmereUI Bags found|r" end
+    if not full then extra = "   |cffff9933only this character - no Baganator (Syndicator), EllesmereUI Bags or Naowh Alt Item Counts found|r" end
     if not m.any then extra = extra .. "   |cffff9933Naowh Ledger is off: no purchase prices|r" end
     if searchText ~= "" then extra = extra .. ("   |cffffd200%d match|r"):format(shown) end
     if charLabel then extra = extra .. "   |cff88ccffCharacter: " .. charLabel .. " (their amount)|r" end

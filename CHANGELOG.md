@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.48.1
+- Account stock (Portfolio, Raid Prep, Transmutes): Naowh QoL's **Alt Item Counts** is now a source too, after Syndicator and EllesmereUI Bags. With only Naowh installed you get every character's bags, bank and mail (as Naowh last saw them) - turn on Alt Item Counts in Naowh QoL.
+- Raid Prep tooltips: with Naowh's Alt Item Counts on, only the account sum is added - Naowh lists the characters in the item tooltip already.
+
 ## v1.48.0
 - Raid Prep: new **mini view** ("Mini view" top right on the tab, or a key binding). A small window with the active preset (name in the title): every planned item with in bags / planned (green packed, yellow = hand-in mats cover it, red missing) and +N = what your other characters, banks and mail hold on top (blue when that would be enough - fetch it).
   - Switch "Hide packed" shows only what is still missing; the footer shows Packed x/y and what is still to buy.
