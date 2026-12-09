@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.50.0
+- Raid Prep mini view, list for a twink: a mail icon with a number shows how many of an item you carry that the twink still needs (soulbound items left out).
+- At an open Send Mail tab, **Attach (N)** puts those amounts into the mail - stacks are split to the right size - and fills in the twink's name if the To box is empty. Sending stays up to you.
+
 ## v1.49.1
 - Raid Prep mini view: right-click an item to put it on Naowh's Shopping List - what is missing, what is missing minus what your account holds, or the planned amount. Blasted Lands buffs and Jujus put their hand-in mats on the list.
 
