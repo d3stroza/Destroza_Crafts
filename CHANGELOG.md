@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.49.0
+- Raid Prep mini view: **"For:"** picks whose packing list it shows - this character or one of your twinks. For a twink it uses the preset picked on that character and counts its bags, its mailbox and the mail you send it right now, so you see what is still missing while you mail consumables over.
+  - Mail you send counts at once until the twink opens its mailbox (Syndicator tracks that itself; with EllesmereUI or Naowh as the source Raid Prep keeps it).
+  - "Shopping List" then buys for the twink.
+  - The choice is kept per character. The mini view stays open on every character until you close it with x.
+
 ## v1.48.4
 - Raid Prep tooltips: when another addon already lists the item on your characters (Baganator/Syndicator, EllesmereUI's tooltip counts, Naowh's Alt Item Counts), Raid Prep adds no account lines of its own.
 

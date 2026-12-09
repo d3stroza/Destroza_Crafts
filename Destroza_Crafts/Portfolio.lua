@@ -339,7 +339,7 @@ function ns.AccountPer(id)
         local n = pc.bags + pc.bank + pc.mail
         if n > 0 then
             local c = accInv.chars[key] or {}
-            out[#out + 1] = { name = ClassColored(c, CharDisplay(c)), n = n, bags = pc.bags, bank = pc.bank, mail = pc.mail }
+            out[#out + 1] = { key = key, name = ClassColored(c, CharDisplay(c)), n = n, bags = pc.bags, bank = pc.bank, mail = pc.mail }
         end
     end
     table.sort(out, function(a, b) return a.n > b.n end)
@@ -631,6 +631,28 @@ local function IsMe(key, c)
     if cur then return key == cur end
     local name, realm = UnitName("player"), GetNormalizedRealmName and GetNormalizedRealmName()
     return key == (name .. "-" .. (realm or "")) or (c.full and c.full == name .. "-" .. (realm or ""))
+end
+
+-- For Raid Prep's mini view: your characters, sorted by name.
+-- { { key, label = "First Last", colored, first = first name, me = true/nil }, ... }
+-- nil = no account data. Also which source it comes from (syndicator / other).
+function ns.AccountChars()
+    if ns.AccountCount(6948) == nil then return nil end
+    local out = {}
+    for key, c in pairs(accInv.chars or {}) do
+        if c.name then
+            local label = CharDisplay(c)
+            out[#out + 1] = { key = key, label = label, colored = ClassColored(c, label),
+                first = tostring(c.name):match("^[^%s%-]+"), me = IsMe(key, c) or nil }
+        end
+    end
+    table.sort(out, function(a, b) return a.label:lower() < b.label:lower() end)
+    return out
+end
+function ns.AccountFromSyndicator()
+    local syn = _G.Syndicator and _G.Syndicator.API
+    local list = syn and syn.GetAllCharacters and syn.IsReady and syn.IsReady() and syn.GetAllCharacters()
+    return list and #list > 0 and true or false
 end
 function P.Gold()
     if not db().liquidGold then return 0 end

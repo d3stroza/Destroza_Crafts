@@ -14,7 +14,7 @@ R.Mini = M
 local WIDTH = 300
 local ROW_H = 20
 local MAX_ROWS = 18        -- rows shown at once; the mouse wheel scrolls
-local TOP_H = 58           -- title + switch row
+local TOP_H = 84           -- title + character + switch row
 local FOOT_H = 26
 
 local frame
@@ -24,14 +24,115 @@ local hideCheck
 
 local function db() return R.DB() end
 
+-------------------------------------------------------------------------------
+-- Which character the list is for: this one, or a twink you mail consumables
+-- to. Kept per character (ns.cdb.raidMiniTarget = { key, first, label }).
+-------------------------------------------------------------------------------
+local function Target()
+    local t = ns.cdb and ns.cdb.raidMiniTarget
+    if type(t) ~= "table" or not t.key then return nil end
+    return t
+end
+
+-------------------------------------------------------------------------------
+-- Mail you send to your characters counts for them at once, until they open
+-- their mailbox. Syndicator does that itself; with EllesmereUI or Naowh as the
+-- source we keep it: db().sent[first name] = { t = time, items = { [id] = n } }.
+-------------------------------------------------------------------------------
+local SENT_DAYS = 30
+local pending
+local function FirstOf(name)
+    local f = name and tostring(name):match("^[^%s%-]+")
+    return f and f:lower() or nil
+end
+local function Sent() db().sent = db().sent or {}; return db().sent end
+
+function R.SentTo(first, id)
+    if ns.AccountFromSyndicator and ns.AccountFromSyndicator() then return 0 end
+    local e = first and Sent()[FirstOf(first)]
+    if not e or (time() - (e.t or 0)) > SENT_DAYS * 86400 then return 0 end
+    return e.items and e.items[id] or 0
+end
+
+local mailEv = CreateFrame("Frame")
+mailEv:RegisterEvent("MAIL_INBOX_UPDATE")
+mailEv:SetScript("OnEvent", function(self, event)
+    if event == "MAIL_INBOX_UPDATE" then
+        -- this character looked at its mailbox: its mail data is current now
+        local me = FirstOf(UnitName("player"))
+        if me and db().sent and db().sent[me] then db().sent[me] = nil end
+        return
+    end
+    self:UnregisterEvent("MAIL_SEND_SUCCESS")
+    self:UnregisterEvent("MAIL_FAILED")
+    if event == "MAIL_SEND_SUCCESS" and pending then
+        local e = Sent()[pending.to] or { items = {} }
+        for id, n in pairs(pending.items) do e.items[id] = (e.items[id] or 0) + n end
+        e.t = time()
+        Sent()[pending.to] = e
+        if M.Sync then C_Timer.After(2.2, M.Sync) end
+    end
+    pending = nil
+end)
+hooksecurefunc("SendMail", function(recipient)
+    local to = FirstOf(recipient)
+    if not to then return end
+    local items, any = {}, false
+    for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
+        local link = GetSendMailItemLink(i)
+        local id = link and tonumber(link:match("item:(%d+)"))
+        if id then
+            local _, _, _, count = GetSendMailItem(i)
+            items[id] = (items[id] or 0) + (count or 1)
+            any = true
+        end
+    end
+    if not any then return end
+    pending = { to = to, items = items }
+    mailEv:RegisterEvent("MAIL_SEND_SUCCESS")
+    mailEv:RegisterEvent("MAIL_FAILED")
+end)
+
 local function SavePosition()
     local point, _, rel, x, y = frame:GetPoint(1)
     db().mini = { point = point, rel = rel, x = x, y = y }
 end
 
-local function TitleText()
+local function TitleText(target)
     local r, g, b = W.Accent()
-    return ("|cff%02x%02x%02xRaid Prep|r - %s"):format(r * 255, g * 255, b * 255, R.ActiveName() or "?")
+    local preset = target and R.PresetFor(target.first) or R.ActiveName()
+    return ("|cff%02x%02x%02xRaid Prep|r - %s"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), preset or "?")
+end
+
+local function ForText(target)
+    return "For: " .. (target and (target.colored or target.label) or "|cffffffffThis character|r") .. "  |cff888888v|r"
+end
+
+local function SetTarget(c)
+    if not ns.cdb then return end
+    ns.cdb.raidMiniTarget = c and { key = c.key, first = c.first, label = c.label, colored = c.colored } or nil
+    offset = 0
+    M.Paint()
+end
+
+local function ForMenu()
+    local list = ns.AccountChars and ns.AccountChars()
+    local cur = Target()
+    local items = { { text = (cur and "   " or "|cff50e050>|r ") .. "|cffffffffThis character|r", func = function() SetTarget(nil) end } }
+    if not list then
+        items[#items + 1] = { text = "|cff888888No data on your other characters - needs Baganator, EllesmereUI Bags or Naowh's Alt Item Counts|r",
+            disabled = true, func = function() end }
+    else
+        items[#items + 1] = { text = "|cff777777----------------|r", disabled = true, func = function() end }
+        for _, c in ipairs(list) do
+            if not c.me then
+                items[#items + 1] = { text = ((cur and cur.key == c.key) and "|cff50e050>|r " or "   ") .. c.colored,
+                    tip = "Its own Raid Prep preset: " .. (R.PresetFor(c.first) or "?"),
+                    func = function() SetTarget(c) end }
+            end
+        end
+    end
+    W.OpenMenu("Packing list for", items)
 end
 
 -------------------------------------------------------------------------------
@@ -45,7 +146,8 @@ local function RowTooltip(row)
     GameTooltip:AddLine(" ")
     local c = l.cat.color
     GameTooltip:AddDoubleLine("Raid Prep", l.cat.name, 1, 0.82, 0, c[1], c[2], c[3])
-    GameTooltip:AddDoubleLine("In your bags", ("%d / %d"):format(l.have, l.n), 1, 1, 1, 1, 1, 1)
+    local t = Target()
+    GameTooltip:AddDoubleLine(t and (t.label .. ": bags, mail, sent") or "In your bags", ("%d / %d"):format(l.have, l.n), 1, 1, 1, 1, 1, 1)
     if l.mats > 0 then
         GameTooltip:AddLine(("Your hand-in mats are good for %d more."):format(l.mats), 1, 0.82, 0, true)
     end
@@ -146,10 +248,22 @@ end
 -------------------------------------------------------------------------------
 local function Paint()
     if not (frame and frame:IsShown()) then return end
-    frame.title:SetText(TitleText())
+    local target = Target()
+    frame.title:SetText(TitleText(target))
+    frame.forBtn.text:SetText(ForText(target))
     if hideCheck then hideCheck:Update() end
-    local all = R.Lines()
-    local t = R.Totals()
+    local all = R.Lines(target)
+    local t
+    if target then
+        -- totals for the twink: packed lines and what is still to buy
+        t = { lines = #all, packed = 0, buy = 0 }
+        for _, l in ipairs(all) do
+            if l.short == 0 then t.packed = t.packed + 1
+            elseif l.each and l.how ~= "free" then t.buy = t.buy + l.each * l.short end
+        end
+    else
+        t = R.Totals()
+    end
     local list = {}
     local hide = db().miniHidePacked
     for _, l in ipairs(all) do
@@ -252,14 +366,19 @@ local function Build()
     frame.title:SetWordWrap(false)
 
     -- switch row: hide packed | Shopping List
-    local shop = W.Button(frame, "Shopping List", 96, 20, function() R.Shop() end,
+    local shop = W.Button(frame, "Shopping List", 96, 20, function() R.Shop(Target()) end,
         "Puts what is still missing on Naowh's Shopping List. What your other characters, banks or mail hold is not "
         .. "bought again - fetch it. Blasted Lands buffs and Jujus: their hand-in mats go on the list.")
-    shop:SetPoint("TOPRIGHT", -8, -30)
+    frame.forBtn = W.Button(frame, "For: This character", 100, 20, ForMenu,
+        "Whose packing list: this character, or a twink you mail consumables to. For a twink it counts its bags, "
+        .. "its mailbox and what you mail it now, with the preset picked on that character.")
+    frame.forBtn:SetPoint("TOPLEFT", 8, -30)
+    frame.forBtn:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
+    shop:SetPoint("TOPRIGHT", -8, -56)
     hideCheck = W.Check(frame, "Hide packed", function() return db().miniHidePacked end,
         function(v) db().miniHidePacked = v and true or false; offset = 0; Paint() end,
         "Only show what is still missing in your bags.")
-    hideCheck:SetPoint("TOPLEFT", 10, -30)
+    hideCheck:SetPoint("TOPLEFT", 10, -56)
     hideCheck:SetPoint("RIGHT", shop, "LEFT", -40, 0)
 
     frame.list = CreateFrame("Frame", nil, frame)
@@ -285,7 +404,7 @@ local function Build()
     -- events only while it shows
     frame:SetScript("OnEvent", Queue)
     frame:SetScript("OnShow", function(self)
-        for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }) do pcall(self.RegisterEvent, self, e) end
+        for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MAIL_SEND_SUCCESS" }) do pcall(self.RegisterEvent, self, e) end
         Paint()
     end)
     frame:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)

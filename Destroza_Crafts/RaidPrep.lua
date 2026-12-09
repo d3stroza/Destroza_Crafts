@@ -374,14 +374,56 @@ end
 
 -- For the mini view: every planned line of the active preset, in category order.
 -- { cat, id, n, have, mats, short, each, how } - covered items are not repeated.
-function R.Lines()
+-- target (optional): another of your characters - { key, first, label }.
+-- Then its own preset is used, and "have" is its bags + mailbox + what you
+-- mailed it since it last opened its mailbox (R.TargetHave).
+function R.PresetFor(first)
+    local r = db()
+    if not first then return ActiveName() end
+    local want, realm = first:lower(), GetRealmName and GetRealmName() or ""
+    local hit
+    for key, name in pairs(r.char) do
+        local kf, kr = key:match("^(.-) %- (.*)$")
+        if kf and kf:lower() == want and r.presets[name] then
+            if kr == realm then return name end
+            hit = hit or name
+        end
+    end
+    return hit or r.default
+end
+
+function R.TargetHave(target, id)
+    local n = 0
+    local per = ns.AccountPer and ns.AccountPer(id)
+    for _, p in ipairs(per or {}) do
+        if p.key == target.key then n = p.bags + p.mail; break end
+    end
+    if R.SentTo then n = n + R.SentTo(target.first, id) end
+    return n
+end
+
+function R.Lines(target)
     local out = {}
+    local preset = target and db().presets[R.PresetFor(target.first)] or Preset()
+    if type(preset.cats) ~= "table" then preset.cats = {} end
+    Tidy(preset)
+    local function HaveOf(id) if target then return R.TargetHave(target, id) end return Have(id) end
+    local function Mats(id)
+        local recipe = D.MADE_FROM[id]
+        if not recipe then return 0 end
+        local best
+        for _, m in ipairs(recipe) do
+            local k = math.floor(HaveOf(m[1]) / m[2])
+            best = best and math.min(best, k) or k
+        end
+        return (best or 0) * (recipe.yield or 1)
+    end
     for _, c in ipairs(D.CATS) do
-        for _, e in ipairs(CatList(c.key)) do
+        for _, e in ipairs(preset.cats[c.key] or {}) do
             local n = e.n or 0
             if n > 0 then
-                local have = Have(e.id)
-                local mats = (db().countMats and TurnIns(e.id)) or 0
+                local have = HaveOf(e.id)
+                local mats = (db().countMats and Mats(e.id)) or 0
                 local each, how = Price(e.id)
                 out[#out + 1] = { cat = c, id = e.id, n = n, have = have, mats = mats,
                     short = math.max(0, n - have - mats), each = each, how = how }
@@ -400,12 +442,12 @@ R.DB = db
 -- Missing lines onto Naowh's Shopping List. What your other characters hold
 -- (bags, banks, mail) is not bought again - fetch it. Hand-in buffs (Blasted
 -- Lands, Jujus) put their mats on the list instead.
-function R.Shop()
+function R.Shop(target)
     local nf = ns.Naowh()
     local shop = nf and nf.Professions and nf.Professions.Shopping
     if not (shop and shop.AddItem) then print(TAG .. "Naowh's Shopping List is not available.") return end
     local want, fetch = {}, 0
-    for _, l in ipairs(R.Lines()) do
+    for _, l in ipairs(R.Lines(target)) do
         if l.short > 0 and l.how ~= "free" then
             local acct = ns.AccountCount and ns.AccountCount(l.id)
             local elsewhere = acct and math.max(0, acct - l.have) or 0
@@ -427,7 +469,7 @@ function R.Shop()
     end
     local lines = 0
     for id, n in pairs(want) do
-        if isMat[id] then n = math.max(0, n - Have(id)) end
+        if isMat[id] then n = math.max(0, n - (target and R.TargetHave(target, id) or Have(id))) end
         if n > 0 then shop.AddItem(id, n); lines = lines + 1 end
     end
     if lines > 0 then
