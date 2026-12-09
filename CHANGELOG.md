@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.51.1
+- Raid Prep mini view: Attach now shows as soon as a mailbox is open (it only showed when the Send Mail tab was open at the last update) and switches to Send Mail itself. Withdraw and Attach know the bank and mailbox state even when the mini view opens later.
+- The mini view is wider, so "Hide packed" no longer covers Withdraw/Attach.
+
 ## v1.51.0
 - Raid Prep mini view, list for a twink: a gold bank icon with a number shows how many it still needs are on your bank (after what you carry).
 - At your open bank, **Withdraw (N)** takes those amounts into your bags (stacks split to the right size) - then Attach at the mailbox.

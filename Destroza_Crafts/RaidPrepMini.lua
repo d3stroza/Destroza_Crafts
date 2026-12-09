@@ -11,7 +11,7 @@ local R = ns.Raid
 local M = {}
 R.Mini = M
 
-local WIDTH = 340
+local WIDTH = 370
 local ROW_H = 20
 local MAX_ROWS = 18        -- rows shown at once; the mouse wheel scrolls
 local TOP_H = 84           -- title + character + switch row
@@ -56,7 +56,19 @@ end
 
 local mailEv = CreateFrame("Frame")
 mailEv:RegisterEvent("MAIL_INBOX_UPDATE")
+-- mailbox and bank open or not - kept always, so the mini view knows it even
+-- when it is opened later (switching to the Send Mail tab fires no event)
+for _, e in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED" }) do mailEv:RegisterEvent(e) end
 mailEv:SetScript("OnEvent", function(self, event)
+    if event == "MAIL_SHOW" or event == "MAIL_CLOSED" then
+        M.mailOpen = event == "MAIL_SHOW"
+        if M.Sync then M.Sync() end
+        return
+    elseif event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
+        M.bankOpen = event == "BANKFRAME_OPENED"
+        if M.Sync then M.Sync() end
+        return
+    end
     if event == "MAIL_INBOX_UPDATE" then
         -- this character looked at its mailbox: its mail data is current now
         local me = FirstOf(UnitName("player"))
@@ -328,7 +340,7 @@ local function Paint()
         frame.withdraw.text:SetText(("Withdraw (%d)"):format(bankLines))
     end
     if frame.attach then
-        local open = target and SendMailFrame and SendMailFrame:IsVisible()
+        local open = target and M.mailOpen
         frame.attach:SetShown(open and sendLines > 0 and true or false)
         frame.attach.text:SetText(("Attach (%d)"):format(sendLines))
     end
@@ -468,7 +480,7 @@ local function Build()
         function(v) db().miniHidePacked = v and true or false; offset = 0; Paint() end,
         "Only show what is still missing in your bags.")
     hideCheck:SetPoint("TOPLEFT", 10, -56)
-    hideCheck:SetPoint("RIGHT", shop, "LEFT", -82, 0)
+    hideCheck:SetWidth(124)
 
     frame.list = CreateFrame("Frame", nil, frame)
     frame.list:SetPoint("TOPLEFT", 6, -TOP_H)
@@ -491,13 +503,12 @@ local function Build()
     frame.buy:SetJustifyH("RIGHT")
 
     -- events only while it shows
-    frame:SetScript("OnEvent", function(_, event)
-        if event == "BANKFRAME_OPENED" then M.bankOpen = true
-        elseif event == "BANKFRAME_CLOSED" then M.bankOpen = false end
-        Queue()
-    end)
+    frame:SetScript("OnEvent", Queue)
     frame:SetScript("OnShow", function(self)
-        M.bankOpen = (_G.BankFrame and _G.BankFrame:IsShown()) or (_G.EUI_BankFrame and _G.EUI_BankFrame:IsShown()) or false
+        if M.bankOpen == nil then
+            M.bankOpen = (_G.BankFrame and _G.BankFrame:IsShown()) or (_G.EUI_BankFrame and _G.EUI_BankFrame:IsShown()) or false
+        end
+        if M.mailOpen == nil then M.mailOpen = (_G.MailFrame and _G.MailFrame:IsShown()) or false end
         for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MAIL_SEND_SUCCESS", "MAIL_SHOW", "MAIL_CLOSED",
             "MAIL_SEND_INFO_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do pcall(self.RegisterEvent, self, e) end
         Paint()
@@ -530,9 +541,14 @@ end
 function M.Attach()
     if attaching or InCombatLockdown() then return end
     local target = Target()
-    if not (target and SendMailFrame and SendMailFrame:IsVisible()) then
-        print("|cffffd200Destroza Raid Prep:|r open the Send Mail tab at a mailbox first.")
+    if not (target and M.mailOpen) then
+        print("|cffffd200Destroza Raid Prep:|r open a mailbox first.")
         return
+    end
+    -- on the Inbox tab: switch to Send Mail, then start
+    if SendMailFrame and not SendMailFrame:IsVisible() and MailFrameTab_OnClick then
+        pcall(MailFrameTab_OnClick, nil, 2)
+        return C_Timer.After(0.15, function() if SendMailFrame:IsVisible() then M.Attach() end end)
     end
     if SendMailNameEditBox and (SendMailNameEditBox:GetText() or "") == "" then
         SendMailNameEditBox:SetText(target.label or target.first or "")
@@ -543,7 +559,7 @@ function M.Attach()
     end
     attaching = true
     local function Step()
-        if not (SendMailFrame and SendMailFrame:IsVisible()) or CursorHasItem() then attaching = false; return end
+        if not M.mailOpen or CursorHasItem() then attaching = false; return end
         local job = queue[1]
         if not job then attaching = false; M.Sync(); return end
         local want = job.n - Attached(job.id)
