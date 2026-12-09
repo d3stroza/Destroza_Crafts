@@ -1,0 +1,62 @@
+# Upload to CurseForge - only when you start it yourself:
+# GitHub > Actions > "Upload to CurseForge" > Run workflow.
+# Needs: secret CF_API_TOKEN (CurseForge API token) and variable CF_PROJECT_ID
+# (Settings > Secrets and variables > Actions).
+name: Upload to CurseForge
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Release type"
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+      game_version:
+        description: "WoW Forever game version on CurseForge"
+        default: "1.60.1"
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: v
+        run: |
+          NAME="${GITHUB_REPOSITORY#*/}"
+          VERSION=$(grep -m1 '^## Version:' "${NAME}/${NAME}.toc" | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build ZIP
+        run: zip -r "${{ steps.v.outputs.name }}-${{ steps.v.outputs.version }}.zip" Destroza_*/ -x "*.bak"
+      - name: Patch notes from CHANGELOG.md
+        run: |
+          awk -v v="## v${{ steps.v.outputs.version }}" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md || true
+          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
+      - name: Upload
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+          GAME_VERSION: ${{ inputs.game_version }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          NAME: ${{ steps.v.outputs.name }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -e
+          [ -n "$CF_API_TOKEN" ] || { echo "Secret CF_API_TOKEN is missing."; exit 1; }
+          [ -n "$CF_PROJECT_ID" ] || { echo "Variable CF_PROJECT_ID is missing."; exit 1; }
+          # WoW Forever = game version type 88568 on CurseForge
+          curl -sS -H "x-api-token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/versions > versions.json
+          GV=$(jq -c --arg v "$GAME_VERSION" '[.[] | select(.gameVersionTypeID == 88568 and .name == $v) | .id]' versions.json)
+          if [ "$GV" = "[]" ]; then
+            echo "No WoW Forever version \"$GAME_VERSION\" on CurseForge. Known Forever versions:"
+            jq -r '.[] | select(.gameVersionTypeID == 88568) | .name' versions.json
+            exit 1
+          fi
+          jq -n --arg name "${NAME/_/ } $VERSION" --argjson gv "$GV" --arg type "$RELEASE_TYPE" --rawfile notes notes.md \
+            '{displayName: $name, gameVersions: $gv, releaseType: $type, changelog: $notes, changelogType: "markdown"}' > meta.json
+          CODE=$(curl -sS -o result.json -w "%{http_code}" -H "x-api-token: $CF_API_TOKEN" \
+            -F "metadata=<meta.json" -F "file=@${NAME}-${VERSION}.zip" \
+            "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
+          cat result.json; echo
+          [ "$CODE" = "200" ] || { echo "Upload failed ($CODE)"; exit 1; }
+          echo "Uploaded ${NAME}-${VERSION}.zip as $RELEASE_TYPE for $GAME_VERSION."
