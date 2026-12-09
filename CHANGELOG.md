@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.46.0
+- Writs: the new one-time quests at the supply camp (Dokimi / Marcy Baker) are planned in while you have not done them:
+  - "You're Hired!" (after Shipping Label): 3 stocked Waylaid Crates for 3000 reputation. The plan takes the cheapest crate to stock (as on the Favor page), puts the crates and their filling on the Shopping List and adds a quest step to the route.
+  - "Special Deliveries" (after You're Hired!): 3 fulfilled Craftsman's Writs for 4000 reputation. Writs handed in since the patch count; a plan with too few writs is topped up with the cheapest ones. Its quest step comes after the writ hand-ins.
+  - The quests' reputation counts towards the target first, the writs make up the rest. The status line lists them.
+  - Their quest IDs are learned by name when you accept or hand them in; until then they count as open.
+
 ## v1.45.0
 - Writs: plan up to a reputation standing. "Up to a standing" (replaces "Next standing") lists every standing above yours with the reputation still missing, e.g. "Revered (14,350 rep)". The pick is kept as a standing: the missing reputation is worked out anew from your current standing each time you plan. Typing a number in the field still works and replaces the picked standing.
 

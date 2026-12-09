@@ -74,6 +74,7 @@ local DEFAULTS = {
         pouch = {},          -- [tier] = { sum, n } coin pouches seen
         chars = {},          -- [guid] = { done = { [writID] = time } }
         crateFavor = {},     -- [crateID] = Favor seen
+        questIDs = {},       -- [key] = quest ID of "You're Hired!" / "Special Deliveries", learned in game
         clerk = {},          -- [faction] = where you handed crates in
         win = {},
         winShown = false,

@@ -566,6 +566,95 @@ function WR.OrderStops(stops)
 end
 
 -------------------------------------------------------------------------------
+-- One-time quests at the supply camp (patch of 9 Dec 2026), Dokimi / Marcy Baker:
+--   "You're Hired!" (after "Shipping Label"): 3 stocked Waylaid Crates ->
+--       3000 rep, 25 Merchant's Favor, a Sealed Journeyman Writ
+--   "Special Deliveries" (after "You're Hired!"): fulfil 3 Craftsman's Writs
+--       (counted since the patch, also before you have the quest) ->
+--       4000 rep, 30 Merchant's Favor, a Sealed Writ of your choice
+-- Their quest IDs are not known yet: they are learned by name when you accept
+-- or hand them in. Until then a quest counts as open.
+-------------------------------------------------------------------------------
+local QUESTS = {
+    { key = "hired",   title = "You're Hired!",      rep = 3000, favor = 25, crates = 3, after = "label",
+      reward = "Sealed Journeyman Writ" },
+    { key = "special", title = "Special Deliveries", rep = 4000, favor = 30, writs = 3,  after = "hired",
+      reward = "Sealed Writ of your choice" },
+}
+WR.QUESTS = QUESTS
+local function Plain(t) return (t or ""):gsub("[\226\128\153'`]", ""):lower() end
+
+local function QuestKey(questID)
+    local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+    if not title then return end
+    local p = Plain(title)
+    for _, q in ipairs(QUESTS) do
+        if p == Plain(q.title) then return q.key end
+    end
+end
+
+-- "done", "log" (accepted) or "open"
+function WR.QuestState(key)
+    local c = Char()
+    c.quests = c.quests or {}
+    if c.quests[key] then return "done" end
+    local id = db().questIDs and db().questIDs[key]
+    if id then
+        if QuestDone(id) then c.quests[key] = GetServerTime(); return "done" end
+        if C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(id) then return "log" end
+    end
+    return "open"
+end
+
+-- Writs fulfilled since the patch (they count for Special Deliveries).
+function WR.WritsSincePatch()
+    local n = 0
+    for _, t in pairs(Char().done) do if t >= PATCH_T then n = n + 1 end end
+    return n
+end
+
+-- "Shipping Label" gave the first Merchant's Favor: Favor known = done.
+local function LabelDone()
+    local f = WR.Favor()
+    return (f and f > 0) or WR.QuestState("hired") ~= "open"
+end
+
+-- The quests a plan can still use, with what they need.
+function WR.QuestBonuses()
+    local out = {}
+    local hiredOpen = WR.QuestState("hired") ~= "done"
+    for _, q in ipairs(QUESTS) do
+        if WR.QuestState(q.key) ~= "done" then
+            local ok = true
+            if q.after == "label" then ok = LabelDone() end
+            if q.after == "hired" and hiredOpen and not LabelDone() then ok = false end
+            if ok then
+                local b = { q = q, key = q.key, rep = math.floor(q.rep * Diplomat() + 0.5), cost = 0 }
+                if q.crates then
+                    -- the cheapest crate to stock, three times
+                    local rows = WR.CrateOverview()
+                    local row = rows and rows[1]
+                    if not (row and row.cost) then b = nil else
+                        local useBags = db().useBags
+                        local crateBuy = math.max(0, q.crates - (useBags and Count(row.crate) or 0))
+                        local itemBuy = row.item and math.max(0, q.crates * row.need - (useBags and Count(row.item) or 0)) or 0
+                        local each = row.fill and row.fill.each or 0
+                        b.crate, b.item, b.need = row.crate, row.item, row.need
+                        b.crateBuy, b.itemBuy = crateBuy, itemBuy
+                        b.cost = crateBuy * (row.crateEach or 0) + itemBuy * each
+                    end
+                end
+                if b and q.writs then
+                    b.writsLeft = math.max(0, q.writs - WR.WritsSincePatch())
+                end
+                if b then out[#out + 1] = b end
+            end
+        end
+    end
+    return out
+end
+
+-------------------------------------------------------------------------------
 -- Reputation plans: Cheapest, Optimized, Fastest
 -------------------------------------------------------------------------------
 local function Stops(picks)
@@ -584,7 +673,7 @@ local function Stops(picks)
     return list
 end
 
-local function Summ(name, picks)
+local function Summ(name, picks, quests)
     local stops = Stops(picks)
     local ordered, minutes = WR.OrderStops(stops)
     local rep, cost, pouch, buy = 0, 0, 0, 0
@@ -595,8 +684,18 @@ local function Summ(name, picks)
     end
     local flights = #ordered * WR.FlightCost()
     cost = cost + flights
+    -- one-time quests at the supply camp: their rep, the crates they need, one more stop
+    for _, b in ipairs(quests or {}) do
+        rep, cost = rep + b.rep, cost + b.cost
+        if (b.crateBuy or 0) + (b.itemBuy or 0) > 0 then buy = buy + 1 end
+    end
+    if quests and #quests > 0 then
+        minutes = minutes + (db().stopMinutes or 5)
+        cost = cost + WR.FlightCost()
+        flights = flights + WR.FlightCost()
+    end
     return { name = name, picks = picks, stops = ordered, rep = rep, cost = cost, pouch = pouch, flights = flights,
-        net = pouch - cost, minutes = minutes + (buy > 0 and 3 or 0), writs = #picks }
+        net = pouch - cost, minutes = minutes + (buy > 0 and 3 or 0), writs = #picks, quests = quests or {} }
 end
 
 -- Writs you hold with the item already in the bags are always in.
@@ -696,6 +795,22 @@ local function Optimized(cands, target)
     return picks
 end
 
+-- Special Deliveries needs N fulfilled writs: top a plan up with the cheapest
+-- writs it does not have yet.
+local function TopUp(picks, cands, n)
+    if #picks >= n then return picks end
+    local inPlan = {}
+    for _, p in ipairs(picks) do inPlan[p] = true end
+    local rest = {}
+    for _, c in ipairs(cands) do if not inPlan[c] then rest[#rest + 1] = c end end
+    table.sort(rest, function(a, b) return a.net < b.net end)
+    for _, c in ipairs(rest) do
+        if #picks >= n then break end
+        picks[#picks + 1] = c
+    end
+    return picks
+end
+
 function WR.PlanRep(target)
     local cands, why = WR.Candidates()
     if not target or target <= 0 then
@@ -705,13 +820,31 @@ function WR.PlanRep(target)
         local p = Summ("Your writs", mine)
         return { p }, why
     end
+    -- the one-time quests come first: far more rep for far less gold than writs
+    local quests = WR.QuestBonuses()
+    local questRep, needWrits = 0, 0
+    for _, b in ipairs(quests) do
+        questRep = questRep + b.rep
+        if b.writsLeft then needWrits = b.writsLeft end
+    end
+    local rest = math.max(0, target - questRep)
     local copy = function() local t = {} for i, c in ipairs(cands) do t[i] = c end return t end
+    local function Make(name, algo)
+        local picks = algo(copy(), rest > 0 and rest or 0)
+        if needWrits > 0 then picks = TopUp(picks, cands, needWrits) end
+        -- Special Deliveries only counts when the plan fulfils enough writs
+        local use = {}
+        for _, b in ipairs(quests) do
+            if not b.writsLeft or #picks >= b.writsLeft then use[#use + 1] = b end
+        end
+        return Summ(name, picks, use)
+    end
     local plans = {
-        Summ("Cheapest", Cheapest(copy(), target)),
-        Summ("Optimized", Optimized(copy(), target)),
-        Summ("Fastest", Fastest(copy(), target)),
+        Make("Cheapest", Cheapest),
+        Make("Optimized", Optimized),
+        Make("Fastest", Fastest),
     }
-    local reach = 0
+    local reach = questRep
     for _, c in ipairs(cands) do reach = reach + c.rep end
     why.reach = reach
     return plans, why
@@ -927,8 +1060,24 @@ local function LearnAccepted(questID)
     WR.Invalidate()
 end
 
+-- The supply camp quests: their ID by name; handed in = done on this character.
+local function LearnCampQuest(questID, turnedIn)
+    local key = QuestKey(questID)
+    if not key then return false end
+    db().questIDs = db().questIDs or {}
+    db().questIDs[key] = questID
+    if turnedIn then
+        local c = Char()
+        c.quests = c.quests or {}
+        c.quests[key] = GetServerTime()
+    end
+    WR.Invalidate()
+    return true
+end
+
 local pendingTurnIn
 local function LearnTurnIn(questID, xp, money)
+    if LearnCampQuest(questID, true) then return end
     local id = writByQuest[questID]
     if not id then return end
     local l = Learned(id)
@@ -1005,7 +1154,9 @@ ev:SetScript("OnEvent", function(_, event, a, b, c)
         C_Timer.After(6, function() lastFavor = WR.Favor() end)
     elseif event == "QUEST_ACCEPTED" then
         local questID = b or a
-        if type(questID) == "number" then C_Timer.After(0.5, function() LearnAccepted(questID) end) end
+        if type(questID) == "number" then C_Timer.After(0.5, function()
+            if not LearnCampQuest(questID, false) then LearnAccepted(questID) end
+        end) end
     elseif event == "QUEST_TURNED_IN" then
         LearnTurnIn(a, b, c)
     elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
@@ -1029,6 +1180,10 @@ function WR.ShopRep(plan)
     for _, c in ipairs(plan.picks) do
         if not c.own then shop.AddItem(c.id, 1); n = n + 1 end
         if c.buyItems and c.buyItems > 0 and c.how ~= "craft" then shop.AddItem(c.info.item, c.buyItems); n = n + 1 end
+    end
+    for _, b in ipairs(plan.quests or {}) do
+        if b.crate and (b.crateBuy or 0) > 0 then shop.AddItem(b.crate, b.crateBuy); n = n + 1 end
+        if b.item and (b.itemBuy or 0) > 0 then shop.AddItem(b.item, b.itemBuy); n = n + 1 end
     end
     print(TAG .. (n > 0 and ("%d lines added to Naowh's Shopping List."):format(n) or "nothing to buy - you have it all."))
 end

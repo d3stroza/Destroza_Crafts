@@ -53,6 +53,8 @@ local function StepDone(step)
             if not WR.Done(id) then return false end
         end
         return true
+    elseif step.kind == "quest" then
+        return WR.QuestState(step.quest) == "done"
     elseif step.kind == "crates" then
         for _, c in ipairs(step.crates or {}) do
             if WR.Count(c) > 0 then return false end
@@ -108,8 +110,26 @@ local function BuildRepRoute(plan)
             buy[#buy + 1] = { id = c.info.item, n = math.max(1, c.info.count or 1) }
         end
     end
+    for _, b in ipairs(plan.quests or {}) do
+        if b.crate and (b.crateBuy or 0) > 0 then buy[#buy + 1] = { id = b.crate, n = b.q.crates } end
+        if b.item and (b.itemBuy or 0) > 0 then buy[#buy + 1] = { id = b.item, n = b.q.crates * (b.need or 1) } end
+    end
     if #buy > 0 then
         steps[#steps + 1] = { kind = "buy", text = ("Buy %d things at the Auction House (Naowh's Shopping List)"):format(#buy), buy = buy }
+    end
+    -- You're Hired! first (it unlocks Special Deliveries), then the writs
+    local clerk = WR.Clerk()
+    local function QuestStep(b)
+        local q = b.q
+        local what = q.crates and ("%d stocked %s"):format(q.crates, (WR.Name(b.crate) or "Waylaid Crates"):gsub("^Waylaid Crate: ", "Waylaid Crates: "))
+            or ("%d writs fulfilled"):format(q.writs)
+        steps[#steps + 1] = { kind = "quest", quest = q.key, npc = clerk.name, map = clerk.map, x = clerk.x, y = clerk.y,
+            text = ("Quest \"%s\" at %s (%s): %s - |cff40ff40+%d rep|r, %s"):format(q.title, clerk.name,
+                WR.ZoneName(clerk.map), what, b.rep, q.reward) }
+    end
+    local special
+    for _, b in ipairs(plan.quests or {}) do
+        if b.key == "special" then special = b else QuestStep(b) end
     end
     for _, st in ipairs(plan.stops) do
         local ids, names = {}, {}
@@ -121,6 +141,7 @@ local function BuildRepRoute(plan)
             text = ("Hand in at %s (%s): %s"):format(st.npc or "the customer", WR.ZoneName(st.map), table.concat(names, ", ")),
             writs = ids }
     end
+    if special then QuestStep(special) end
     return steps
 end
 
@@ -459,6 +480,9 @@ local function Paint()
             if why.noCustomer > 0 then w[#w + 1] = why.noCustomer .. " with unknown customer spot" end
             if #w > 0 then parts[#parts + 1] = "|cffbbbbbb" .. table.concat(w, ", ") .. "|r" end
             local p = SelectedPlan()
+            for _, b in ipairs(p and p.quests or {}) do
+                parts[#parts + 1] = ("|cff40ff40+%d|r %s"):format(b.rep, b.q.title)
+            end
             local target = WR.TargetRep()
             if p and target > 0 and p.rep < target then
                 parts[#parts + 1] = ("|cffff8040only %d of %d rep reachable with the writs left|r"):format(p.rep, target)
