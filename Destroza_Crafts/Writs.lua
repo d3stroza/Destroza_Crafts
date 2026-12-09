@@ -834,6 +834,29 @@ function WR.Standing()
     end
 end
 
+-- Reputation still missing to reach a standing (5 Friendly .. 8 Exalted).
+-- From the start of your current standing, so it works whether the game gives
+-- the values absolute or per standing.
+local STANDING_START = { [1] = -42000, [2] = -6000, [3] = -3000, [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
+function WR.RepTo(target, st)
+    st = st or WR.Standing()
+    if not (st and st.standing and STANDING_START[target] and STANDING_START[st.standing]) then return nil end
+    if target <= st.standing then return 0 end
+    local into = (st.value or 0) - (st.low or 0)
+    return math.max(0, STANDING_START[target] - STANDING_START[st.standing] - into)
+end
+
+-- The planning target: a standing picked in the dropdown (worked out anew each
+-- time from your current reputation), else the number typed in.
+function WR.TargetRep()
+    local s = db()
+    if s.targetStanding then
+        local n = WR.RepTo(s.targetStanding)
+        if n then return n end
+    end
+    return tonumber(s.target) or 0
+end
+
 -- Merchant's Favor is currency 3402 on Forever. Asked by ID: the currency
 -- list only names what is under an open header. The list stays a fallback.
 local FAVOR_CURRENCY = 3402

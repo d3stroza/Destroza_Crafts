@@ -459,7 +459,7 @@ local function Paint()
             if why.noCustomer > 0 then w[#w + 1] = why.noCustomer .. " with unknown customer spot" end
             if #w > 0 then parts[#parts + 1] = "|cffbbbbbb" .. table.concat(w, ", ") .. "|r" end
             local p = SelectedPlan()
-            local target = tonumber(db().target) or 0
+            local target = WR.TargetRep()
             if p and target > 0 and p.rep < target then
                 parts[#parts + 1] = ("|cffff8040only %d of %d rep reachable with the writs left|r"):format(p.rep, target)
             end
@@ -490,7 +490,7 @@ function WR.Plan()
         return
     end
     ns.ReadSkills()
-    local target = tonumber(db().target) or 0
+    local target = WR.TargetRep()
     if db().goal == "favor" then
         local rows, err = WR.CrateOverview()
         crateRows = rows
@@ -605,17 +605,63 @@ local function BuildSidebar(side)
     W.Skin(box, 0.6, 0.2, 0, 0, 0)
     box:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    box:SetScript("OnTextChanged", function(self) db().target = tonumber(self:GetText()) end)
+    local standBtn
+    local function StandingName(r) return _G["FACTION_STANDING_LABEL" .. r] or ("Standing " .. r) end
+    local function StandText()
+        local t = db().targetStanding
+        if t then
+            local n = WR.RepTo(t)
+            return "Up to: |cffffffff" .. StandingName(t) .. "|r" .. (n and (" |cff888888(" .. (BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)) .. ")|r") or "") .. "  |cff888888v|r"
+        end
+        return "Up to a standing  |cff888888v|r"
+    end
+    box:SetScript("OnTextChanged", function(self, user)
+        if user then
+            -- typing a number replaces a picked standing
+            db().target = tonumber(self:GetText())
+            db().targetStanding = nil
+            if standBtn then standBtn.text:SetText(StandText()) end
+        end
+    end)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); WR.Plan() end)
-    box.Update = function(self) if not self:HasFocus() then self:SetText(db().target and tostring(db().target) or "") end end
+    box.Update = function(self)
+        if self:HasFocus() then return end
+        local s = db()
+        if s.targetStanding then
+            local n = WR.RepTo(s.targetStanding)
+            self:SetText(n and tostring(n) or "")
+        else
+            self:SetText(s.target and tostring(s.target) or "")
+        end
+    end
     widgets[#widgets + 1] = box
-    local nextBtn = W.Button(host, "Next standing", 98, 22, function()
+    y = y - 28
+    standBtn = W.Button(host, "Up to a standing", SIDEBAR_W - 20, 22, function()
         local st = WR.Standing()
-        if st and st.toNext then db().target = st.toNext; box:SetText(tostring(st.toNext)); WR.Plan()
-        else print(TAG .. "no supply faction standing found.") end
-    end, "Reputation to the next standing. Empty target: just the writs you have, in hand-in order.")
-    nextBtn:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    widgets[#widgets + 1] = nextBtn
+        if not (st and st.standing) then print(TAG .. "no supply faction standing found.") return end
+        local items = {}
+        for r = st.standing + 1, 8 do
+            local n = WR.RepTo(r, st) or 0
+            items[#items + 1] = { text = (db().targetStanding == r and "|cff50e050>|r " or "   ") .. StandingName(r)
+                .. "  |cff888888(" .. (BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)) .. " rep)|r",
+                func = function()
+                    db().targetStanding = r
+                    db().target = n
+                    box:SetText(tostring(n))
+                    standBtn.text:SetText(StandText())
+                    WR.Plan()
+                end }
+        end
+        if #items == 0 then items[1] = { text = "|cff888888Exalted already|r", disabled = true, func = function() end } end
+        items[#items + 1] = { text = "   Own number (type it above)", func = function()
+            db().targetStanding = nil; standBtn.text:SetText(StandText()); box:SetFocus() end }
+        W.OpenMenu(st.name .. ": " .. (st.label or "?"), items)
+    end, "Plan up to a reputation standing. The reputation still missing is worked out from your current standing "
+        .. "each time you plan. Or type your own number into the field above. Empty target: just the writs you have.")
+    standBtn:SetPoint("TOPLEFT", side, "TOPLEFT", 10, y)
+    standBtn.text:SetText(StandText())
+    standBtn.Update = function(self) self.text:SetText(StandText()) end
+    widgets[#widgets + 1] = standBtn
     y = y - 28
     local plan = W.Button(host, "Plan", SIDEBAR_W - 20, 22, function() box:ClearFocus(); WR.Plan() end,
         "Work out the plans with the prices of Naowh's last AH scan.")

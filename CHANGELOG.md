@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.45.0
+- Writs: plan up to a reputation standing. "Up to a standing" (replaces "Next standing") lists every standing above yours with the reputation still missing, e.g. "Revered (14,350 rep)". The pick is kept as a standing: the missing reputation is worked out anew from your current standing each time you plan. Typing a number in the field still works and replaces the picked standing.
+
 ## v1.44.0
 - Writs: updated for the patch of 9 Dec 2026.
   - Craftsman's Writs are one-time quests now (were daily). A writ counts as done when the game marks its quest completed or you handed it in since the patch; it no longer comes back after the daily reset. "done today" reads "done".
