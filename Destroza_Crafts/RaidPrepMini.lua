@@ -11,7 +11,7 @@ local R = ns.Raid
 local M = {}
 R.Mini = M
 
-local WIDTH = 320
+local WIDTH = 340
 local ROW_H = 20
 local MAX_ROWS = 18        -- rows shown at once; the mouse wheel scrolls
 local TOP_H = 84           -- title + character + switch row
@@ -154,6 +154,9 @@ local function RowTooltip(row)
     if (l.send or 0) > 0 then
         GameTooltip:AddLine(("You carry %d it still needs - mail them over."):format(l.send), 0.31, 0.88, 0.31, true)
     end
+    if (l.bank or 0) > 0 then
+        GameTooltip:AddLine(("%d more it needs are on your bank - Withdraw at the bank."):format(l.bank), 1, 0.82, 0, true)
+    end
     if ns.AccountTooltip then
         ns.AccountTooltip(GameTooltip, l.id, true)
     end
@@ -211,7 +214,7 @@ local function NewRow(i)
     -- for a twink: how many you carry that it still needs (mail icon + number)
     row.send = W.Text(row, 10, 1)
     row.send:SetPoint("RIGHT", row.acct, "LEFT", -2, 0)
-    row.send:SetWidth(34)
+    row.send:SetWidth(62)
     row.send:SetJustifyH("RIGHT")
     row.name = W.Text(row, 11, 1)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
@@ -273,7 +276,10 @@ local function PaintRow(row, l)
     else
         row.acct:SetText("")
     end
-    row.send:SetText((l.send or 0) > 0 and ("|TInterface\\Minimap\\Tracking\\Mailbox:12:12|t|cff50e050%d|r"):format(l.send) or "")
+    local parts = ""
+    if (l.send or 0) > 0 then parts = ("|TInterface\\Minimap\\Tracking\\Mailbox:12:12|t|cff50e050%d|r"):format(l.send) end
+    if (l.bank or 0) > 0 then parts = parts .. (" |TInterface\\Minimap\\Tracking\\Banker:12:12|t|cffffd200%d|r"):format(l.bank) end
+    row.send:SetText(parts)
     row:Show()
 end
 
@@ -300,17 +306,27 @@ local function Paint()
             end
         end
     end
+    local bankLines = 0
     for _, l in ipairs(all) do
-        l.send = nil
+        l.send, l.bank = nil, nil
         if target and l.short > 0 then
             local mine = free[l.id] or 0
             if mine > 0 then
                 l.send = math.min(l.short, mine)
                 sendLines, sendItems = sendLines + 1, sendItems + l.send
             end
+            local rest = l.short - (l.send or 0)
+            if rest > 0 then
+                local onBank = M.MyBank(l.id)
+                if onBank > 0 then l.bank = math.min(rest, onBank); bankLines = bankLines + 1 end
+            end
         end
     end
     M.sendable = all
+    if frame.withdraw then
+        frame.withdraw:SetShown(target and M.bankOpen and bankLines > 0 and true or false)
+        frame.withdraw.text:SetText(("Withdraw (%d)"):format(bankLines))
+    end
     if frame.attach then
         local open = target and SendMailFrame and SendMailFrame:IsVisible()
         frame.attach:SetShown(open and sendLines > 0 and true or false)
@@ -443,6 +459,11 @@ local function Build()
         .. "right amount) and fills in its name. Sending is up to you.")
     frame.attach:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.attach:Hide()
+    frame.withdraw = W.Button(frame, "Withdraw", 92, 20, function() M.Withdraw() end,
+        "Takes what this twink still needs from your bank into your bags (stacks are split to the right amount). "
+        .. "Then mail it with Attach at the mailbox.")
+    frame.withdraw:SetPoint("RIGHT", shop, "LEFT", -4, 0)
+    frame.withdraw:Hide()
     hideCheck = W.Check(frame, "Hide packed", function() return db().miniHidePacked end,
         function(v) db().miniHidePacked = v and true or false; offset = 0; Paint() end,
         "Only show what is still missing in your bags.")
@@ -470,10 +491,15 @@ local function Build()
     frame.buy:SetJustifyH("RIGHT")
 
     -- events only while it shows
-    frame:SetScript("OnEvent", Queue)
+    frame:SetScript("OnEvent", function(_, event)
+        if event == "BANKFRAME_OPENED" then M.bankOpen = true
+        elseif event == "BANKFRAME_CLOSED" then M.bankOpen = false end
+        Queue()
+    end)
     frame:SetScript("OnShow", function(self)
+        M.bankOpen = (_G.BankFrame and _G.BankFrame:IsShown()) or (_G.EUI_BankFrame and _G.EUI_BankFrame:IsShown()) or false
         for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MAIL_SEND_SUCCESS", "MAIL_SHOW", "MAIL_CLOSED",
-            "MAIL_SEND_INFO_UPDATE" }) do pcall(self.RegisterEvent, self, e) end
+            "MAIL_SEND_INFO_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do pcall(self.RegisterEvent, self, e) end
         Paint()
     end)
     frame:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
@@ -552,6 +578,102 @@ function M.Attach()
             end
         end
         -- only locked stacks (a split still settling): try again shortly, a few times
+        job.tries = (job.tries or 0) + 1
+        if locked and job.tries < 15 then return C_Timer.After(0.2, Step) end
+        table.remove(queue, 1)
+        C_Timer.After(0.1, Step)
+    end
+    Step()
+end
+
+-------------------------------------------------------------------------------
+-- Your bank: how many you hold there, and Withdraw (bank -> bags).
+-------------------------------------------------------------------------------
+local function BankBags()
+    local list = {}
+    local B = Enum and Enum.BagIndex
+    if B and B.CharacterBankTab_1 then
+        for i = B.CharacterBankTab_1, (B.CharacterBankTab_9 or B.CharacterBankTab_1 + 8) do list[#list + 1] = i end
+    else
+        list[1] = BANK_CONTAINER or -1
+        local first = (NUM_BAG_SLOTS or 4) + 1
+        for i = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do list[#list + 1] = i end
+    end
+    return list
+end
+
+-- Not soulbound, from the live bank while it is open; otherwise from the
+-- account data (Syndicator / EllesmereUI / Naowh - as last seen).
+function M.MyBank(id)
+    if M.bankOpen then
+        local n = 0
+        for _, bag in ipairs(BankBags()) do
+            for s = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local info = C_Container.GetContainerItemInfo(bag, s)
+                if info and info.itemID == id and not info.isBound then n = n + (info.stackCount or 1) end
+            end
+        end
+        return n
+    end
+    M.meKey = M.meKey or (function()
+        for _, c in ipairs(ns.AccountChars and ns.AccountChars() or {}) do if c.me then return c.key end end
+    end)()
+    if not M.meKey then return 0 end
+    for _, p in ipairs(ns.AccountPer and ns.AccountPer(id) or {}) do
+        if p.key == M.meKey then return p.bank end
+    end
+    return 0
+end
+
+local function EmptyBagSlot()
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local free, family = C_Container.GetContainerNumFreeSlots(bag)
+        if free and free > 0 and (family or 0) == 0 then
+            for s = 1, C_Container.GetContainerNumSlots(bag) do
+                if not C_Container.GetContainerItemInfo(bag, s) then return bag, s end
+            end
+        end
+    end
+end
+
+local withdrawing
+function M.Withdraw()
+    if withdrawing or InCombatLockdown() or not M.bankOpen then return end
+    local queue = {}
+    for _, l in ipairs(M.sendable or {}) do
+        if (l.bank or 0) > 0 then queue[#queue + 1] = { id = l.id, n = l.bank } end
+    end
+    withdrawing = true
+    local function Step()
+        if not M.bankOpen or CursorHasItem() then withdrawing = false; return end
+        local job = queue[1]
+        if not job then withdrawing = false; M.Sync(); return end
+        if job.n <= 0 then table.remove(queue, 1); return C_Timer.After(0, Step) end
+        local locked = false
+        for _, bag in ipairs(BankBags()) do
+            for s = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local info = C_Container.GetContainerItemInfo(bag, s)
+                if info and info.itemID == job.id and info.isLocked then locked = true end
+                if info and info.itemID == job.id and not info.isLocked and not info.isBound then
+                    local count = info.stackCount or 1
+                    if count <= job.n then
+                        C_Container.UseContainerItem(bag, s)   -- whole stack into your bags
+                        job.n = job.n - count
+                    else
+                        local db_, ds = EmptyBagSlot()
+                        if not db_ then
+                            withdrawing = false
+                            print("|cffffd200Destroza Raid Prep:|r your bags are full.")
+                            return
+                        end
+                        C_Container.SplitContainerItem(bag, s, job.n)
+                        C_Container.PickupContainerItem(db_, ds)
+                        job.n = 0
+                    end
+                    return C_Timer.After(0.25, Step)
+                end
+            end
+        end
         job.tries = (job.tries or 0) + 1
         if locked and job.tries < 15 then return C_Timer.After(0.2, Step) end
         table.remove(queue, 1)

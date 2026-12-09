@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.51.0
+- Raid Prep mini view, list for a twink: a gold bank icon with a number shows how many it still needs are on your bank (after what you carry).
+- At your open bank, **Withdraw (N)** takes those amounts into your bags (stacks split to the right size) - then Attach at the mailbox.
+
 ## v1.50.0
 - Raid Prep mini view, list for a twink: a mail icon with a number shows how many of an item you carry that the twink still needs (soulbound items left out).
 - At an open Send Mail tab, **Attach (N)** puts those amounts into the mail - stacks are split to the right size - and fills in the twink's name if the To box is empty. Sending stays up to you.
