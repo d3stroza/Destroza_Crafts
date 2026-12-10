@@ -11,7 +11,7 @@ local R = ns.Raid
 local M = {}
 R.Mini = M
 
-local WIDTH = 370
+local WIDTH = 410
 local ROW_H = 20
 local MAX_ROWS = 18        -- rows shown at once; the mouse wheel scrolls
 local TOP_H = 84           -- title + character + switch row
@@ -348,6 +348,11 @@ local function Paint()
         frame.attach:SetShown(open and sendLines > 0 and true or false)
         frame.attach.text:SetText(("Attach (%d)"):format(sendLines))
     end
+    -- both at once (bank and mailbox open): Withdraw goes left of Attach
+    if frame.withdraw and frame.attach then
+        frame.withdraw:ClearAllPoints()
+        frame.withdraw:SetPoint("RIGHT", frame.attach:IsShown() and frame.attach or frame.shop, "LEFT", -4, 0)
+    end
     local t
     if target then
         -- totals for the twink: packed lines and what is still to buy
@@ -474,6 +479,7 @@ local function Build()
     frame.attach = W.Button(frame, "Attach", 74, 20, function() M.Attach() end,
         "Puts what this twink still needs from your bags into the mail you are writing (stacks are split to the "
         .. "right amount) and fills in its name. Sending is up to you.")
+    frame.shop = shop
     frame.attach:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.attach:Hide()
     frame.withdraw = W.Button(frame, "Withdraw", 92, 20, function() M.Withdraw() end,

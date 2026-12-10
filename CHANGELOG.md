@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.51.4
+- Raid Prep mini view: with bank and mailbox open at once, Withdraw sits left of Attach instead of on top of it; the window is a bit wider for that.
+
 ## v1.51.3
 - Raid Prep mini view: the right-click menu says what it does ("Add missing (N) to Shopping List" ...).
 - Menus: an option's tooltip shows beside the menu instead of behind it.
