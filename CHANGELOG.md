@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.51.5
+- Fixed: Attach put the whole stack into the mail when only part of it was needed. A bigger stack is now split into a free bag slot first, then the exact amount is attached.
+
 ## v1.51.4
 - Raid Prep mini view: with bank and mailbox open at once, Withdraw sits left of Attach instead of on top of it; the window is a bit wider for that.
 

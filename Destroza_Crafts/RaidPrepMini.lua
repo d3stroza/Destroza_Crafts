@@ -532,6 +532,17 @@ end
 -- (pick up or split a stack, drop it into a free attachment slot).
 -------------------------------------------------------------------------------
 local attaching
+-- an empty slot in a normal bag (not a herb, ore or soul bag)
+local function FreeBagSlot()
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local free, family = C_Container.GetContainerNumFreeSlots(bag)
+        if free and free > 0 and (family or 0) == 0 then
+            for s = 1, C_Container.GetContainerNumSlots(bag) do
+                if not C_Container.GetContainerItemInfo(bag, s) then return bag, s end
+            end
+        end
+    end
+end
 local function FreeSlot()
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
         if not GetSendMailItemLink(i) then return i end
@@ -583,28 +594,45 @@ function M.Attach()
             print("|cffffd200Destroza Raid Prep:|r all attachment slots are used - send this mail, then press Attach again.")
             return
         end
-        -- find a stack of it in your bags that isn't locked
-        local locked = false
+        -- a stack of exactly what is needed (or less) goes in whole; a bigger
+        -- one is first split into a free bag slot - the mail takes a split
+        -- stack straight from the cursor as the whole stack
+        -- pick: a stack of exactly the amount, else the biggest one that fits,
+        -- else split a bigger one
+        local locked, big, fit, fitN = false, nil, nil, 0
         for bag = 0, (NUM_BAG_SLOTS or 4) do
             for s = 1, C_Container.GetContainerNumSlots(bag) do
                 local info = C_Container.GetContainerItemInfo(bag, s)
                 if info and info.itemID == job.id and info.isLocked then locked = true end
                 if info and info.itemID == job.id and not info.isLocked and not info.isBound then
                     local count = info.stackCount or 1
-                    if count <= want then
-                        C_Container.PickupContainerItem(bag, s)
-                    else
-                        C_Container.SplitContainerItem(bag, s, want)
-                    end
-                    ClickSendMailItemButton(slot)
-                    if CursorHasItem() then
-                        -- the mail took it not (bound or not mailable): put it back, next item
-                        ClearCursor()
-                        table.remove(queue, 1)
-                    end
-                    return C_Timer.After(0.2, Step)
+                    if count == want then fit, fitN = { bag = bag, slot = s }, math.huge
+                    elseif count < want and count > fitN then fit, fitN = { bag = bag, slot = s }, count
+                    elseif count > want then big = big or { bag = bag, slot = s } end
                 end
             end
+        end
+        -- a stack bigger than needed is split first, unless one fits exactly
+        if fit and (fitN == math.huge or not big) then
+            C_Container.PickupContainerItem(fit.bag, fit.slot)
+            ClickSendMailItemButton(slot)
+            if CursorHasItem() then
+                -- the mail took it not (bound or not mailable): put it back, next item
+                ClearCursor()
+                table.remove(queue, 1)
+            end
+            return C_Timer.After(0.2, Step)
+        end
+        if big and not locked then
+            local eb, es = FreeBagSlot()
+            if not eb then
+                attaching = false
+                print("|cffffd200Destroza Raid Prep:|r no free bag slot to split the stack - make one free and press Attach again.")
+                return
+            end
+            C_Container.SplitContainerItem(big.bag, big.slot, want)
+            C_Container.PickupContainerItem(eb, es)
+            return C_Timer.After(0.35, Step)
         end
         -- only locked stacks (a split still settling): try again shortly, a few times
         job.tries = (job.tries or 0) + 1
