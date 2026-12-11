@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.53.0
+- Raid Prep mini view: "For:" shows your character's name (first name and surname, class colour) instead of "This character".
+- New **Pick up from** list under the packing list: the characters you still have to log onto for what is missing after your bags, your bank (Withdraw) and, for a twink, what you carry (Attach). Sorted for the fewest logins: the character that covers the most comes first, characters that add nothing new are left out. Hover a character to see which items and how many to take.
+
 ## v1.52.0
 - Raid Prep mini view: Withdraw now works for "This character" too. At your open bank it takes what your own list is still missing from your bank into your bags (stacks split to the right amount). Rows show the gold bank icon with the amount on your bank for your own list as well.
 

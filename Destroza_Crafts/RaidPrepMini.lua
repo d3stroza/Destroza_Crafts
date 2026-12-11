@@ -121,8 +121,29 @@ local function TitleText(target)
     return ("|cff%02x%02x%02xRaid Prep|r - %s"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), preset or "?")
 end
 
+-- this character as the account data knows it ("First Last", class colour);
+-- without account data just the name in the class colour
+local function MeChar()
+    local list = ns.AccountChars and ns.AccountChars() or {}
+    for _, c in ipairs(list) do
+        if c.me then return c end
+    end
+    -- not flagged by the source: match the first name
+    local me = (UnitName("player") or ""):lower()
+    for _, c in ipairs(list) do
+        if c.first and tostring(c.first):lower() == me then return c end
+    end
+end
+local function MyName()
+    local c = MeChar()
+    if c then return c.colored end
+    local name = UnitName("player") or "?"
+    local col = RAID_CLASS_COLORS and RAID_CLASS_COLORS[select(2, UnitClass("player")) or ""]
+    return col and ("|c" .. (col.colorStr or "ffffffff") .. name .. "|r") or name
+end
+
 local function ForText(target)
-    return "For: " .. (target and (target.colored or target.label) or "|cffffffffThis character|r") .. "  |cff888888v|r"
+    return "For: " .. (target and (target.colored or target.label) or MyName()) .. "  |cff888888v|r"
 end
 
 local function SetTarget(c)
@@ -134,7 +155,7 @@ end
 local function ForMenu()
     local list = ns.AccountChars and ns.AccountChars()
     local cur = Target()
-    local items = { { text = (cur and "   " or "|cff50e050>|r ") .. "|cffffffffThis character|r", func = function() SetTarget(nil) end } }
+    local items = { { text = (cur and "   " or "|cff50e050>|r ") .. MyName() .. " |cff888888(this character)|r", func = function() SetTarget(nil) end } }
     if not list then
         items[#items + 1] = { text = "|cff888888No data on your other characters - needs Baganator, EllesmereUI Bags or Naowh's Alt Item Counts|r",
             disabled = true, func = function() end }
@@ -301,6 +322,143 @@ local function PaintRow(row, l)
 end
 
 -------------------------------------------------------------------------------
+-- Pick up from: the characters you still have to log onto for what is
+-- missing after your bags, your own bank (Withdraw) and, for a twink, what you
+-- carry (Attach). Fewest logins: first the character that covers the most of
+-- what is left, then the next one for the rest; a character that adds nothing
+-- new is left out. The twink you pack for is never listed.
+-------------------------------------------------------------------------------
+local PICK_ROWS, PICK_H = 6, 16
+local pickRows = {}
+
+function M.PickUps(all, target)
+    if not (ns.AccountPer and ns.AccountChars and ns.AccountChars()) then return {} end
+    local me = MeChar()
+    local skipMe, skipTarget = me and me.key, target and target.key
+    local need, hold, names = {}, {}, {}
+    for _, l in ipairs(all) do
+        local rest = (l.short or 0) - (l.send or 0) - (l.bank or 0)
+        if rest > 0 then
+            for _, p in ipairs(ns.AccountPer(l.id) or {}) do
+                if p.key ~= skipMe and p.key ~= skipTarget and p.n > 0 then
+                    need[l.id] = rest
+                    hold[p.key] = hold[p.key] or {}
+                    hold[p.key][l.id] = p.n
+                    names[p.key] = p.name
+                end
+            end
+        end
+    end
+    local out = {}
+    while true do
+        local best, bestUnits, bestLines
+        for key, h in pairs(hold) do
+            local units, lines = 0, 0
+            for id, n in pairs(h) do
+                local take = math.min(need[id] or 0, n)
+                if take > 0 then units, lines = units + take, lines + 1 end
+            end
+            if units > 0 and (not best or lines > bestLines or (lines == bestLines and units > bestUnits)) then
+                best, bestUnits, bestLines = key, units, lines
+            end
+        end
+        if not best then break end
+        local e = { key = best, name = names[best], units = bestUnits, lines = bestLines, items = {} }
+        for id, n in pairs(hold[best]) do
+            local take = math.min(need[id] or 0, n)
+            if take > 0 then
+                e.items[#e.items + 1] = { id = id, n = take }
+                need[id] = need[id] - take
+            end
+        end
+        table.sort(e.items, function(a, b) return a.n > b.n end)
+        hold[best] = nil
+        out[#out + 1] = e
+    end
+    return out
+end
+
+local function PickTooltip(row)
+    local e = row.e
+    if not e then return end
+    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:AddLine(e.name or "?")
+    GameTooltip:AddLine("Log on and take these from its bags, bank or mail:", 0.85, 0.85, 0.85, true)
+    for _, it in ipairs(e.items) do
+        local _, _, _, _, icon = R.Info(it.id)
+        GameTooltip:AddDoubleLine(("|T%s:14:14:0:0:64:64:5:59:5:59|t %s"):format(icon or 134400, R.ColoredName(it.id)),
+            "x" .. it.n, 1, 1, 1, 1, 1, 1)
+    end
+    GameTooltip:Show()
+end
+
+local function PickRow(i)
+    local row = CreateFrame("Button", nil, frame.pick)
+    row:SetHeight(PICK_H)
+    row:SetPoint("TOPLEFT", 0, -14 - (i - 1) * PICK_H)
+    row:SetPoint("RIGHT", frame.pick, "RIGHT", 0, 0)
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints()
+    row.bg:SetColorTexture(1, 1, 1, 0)
+    row.count = W.Text(row, 10, 0.6)
+    row.count:SetPoint("RIGHT", -4, 0)
+    row.count:SetJustifyH("RIGHT")
+    row.name = W.Text(row, 11, 1)
+    row.name:SetPoint("LEFT", 4, 0)
+    row.name:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row:SetScript("OnEnter", function(self) self.bg:SetColorTexture(1, 1, 1, 0.08); PickTooltip(self) end)
+    row:SetScript("OnLeave", function(self) self.bg:SetColorTexture(1, 1, 1, 0); GameTooltip:Hide() end)
+    pickRows[i] = row
+    return row
+end
+
+-- returns the height it takes (0 when there is nothing to pick up)
+function M.PaintPicks(picks, gap)
+    if not frame.pick then
+        frame.pick = CreateFrame("Frame", nil, frame)
+        frame.pick:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
+        frame.pick.head = W.Text(frame.pick, 10, 0.55)
+        frame.pick.head:SetPoint("TOPLEFT", 4, 0)
+        frame.pick.head:SetText("Pick up from (log on in this order)")
+        frame.pick.more = W.Text(frame.pick, 10, 0.5)
+        frame.pick.more:SetJustifyH("LEFT")
+    end
+    local p = frame.pick
+    if #picks == 0 then
+        p:Hide()
+        for _, r in ipairs(pickRows) do r:Hide(); r.e = nil end
+        return 0
+    end
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", frame.list, "BOTTOMLEFT", 0, -(gap + 8))
+    p:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
+    local shown = math.min(PICK_ROWS, #picks)
+    for i = 1, shown do
+        local row, e = pickRows[i] or PickRow(i), picks[i]
+        row.e = e
+        row.name:SetText(("|cff888888%d.|r %s"):format(i, e.name or "?"))
+        row.count:SetText(e.lines == 1 and "1 item" or (e.lines .. " items"))
+        row:Show()
+    end
+    for i = shown + 1, #pickRows do pickRows[i]:Hide(); pickRows[i].e = nil end
+    local h = 14 + shown * PICK_H
+    if #picks > shown then
+        p.more:ClearAllPoints()
+        p.more:SetPoint("TOPLEFT", 4, -h - 1)
+        p.more:SetText(("+%d more characters"):format(#picks - shown))
+        p.more:Show()
+        h = h + 13
+    else
+        p.more:Hide()
+    end
+    p:SetHeight(h)
+    p:Show()
+    return h + 8
+end
+
+-------------------------------------------------------------------------------
 -- Paint
 -------------------------------------------------------------------------------
 local function Paint()
@@ -342,6 +500,7 @@ local function Paint()
         end
     end
     M.sendable = all
+    local picks = M.PickUps(all, target)
     if frame.withdraw then
         frame.withdraw:SetShown(M.bankOpen and bankLines > 0 and true or false)
         frame.withdraw.text:SetText(("Withdraw (%d)"):format(bankLines))
@@ -393,7 +552,8 @@ local function Paint()
     local col = (t.lines > 0 and packed >= t.lines) and "|cff50e050" or "|cffffffff"
     frame.packed:SetText(("Packed %s%d/%d|r"):format(col, packed, t.lines or 0))
     frame.buy:SetText((t.buy or 0) > 0 and ("To buy " .. ns.Money(t.buy, false, ns.RED)) or "|cff50e050Nothing to buy|r")
-    frame:SetHeight(TOP_H + listH + (#list > shown and 14 or 0) + FOOT_H + 8)
+    local pickH = M.PaintPicks(picks, #list > shown and 14 or 0)
+    frame:SetHeight(TOP_H + listH + (#list > shown and 14 or 0) + pickH + FOOT_H + 8)
 end
 M.Paint = Paint
 
