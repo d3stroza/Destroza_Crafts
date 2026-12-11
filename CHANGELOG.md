@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.52.0
+- Raid Prep mini view: Withdraw now works for "This character" too. At your open bank it takes what your own list is still missing from your bank into your bags (stacks split to the right amount). Rows show the gold bank icon with the amount on your bank for your own list as well.
+
 ## v1.51.5
 - Fixed: Attach put the whole stack into the mail when only part of it was needed. A bigger stack is now split into a free bag slot first, then the exact amount is attached.
 

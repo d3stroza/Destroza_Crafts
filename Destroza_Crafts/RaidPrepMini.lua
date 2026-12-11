@@ -171,7 +171,8 @@ local function RowTooltip(row)
         GameTooltip:AddLine(("You carry %d it still needs - mail them over."):format(l.send), 0.31, 0.88, 0.31, true)
     end
     if (l.bank or 0) > 0 then
-        GameTooltip:AddLine(("%d more it needs are on your bank - Withdraw at the bank."):format(l.bank), 1, 0.82, 0, true)
+        GameTooltip:AddLine((t and "%d more it needs are on your bank - Withdraw at the bank."
+            or "%d more you need are on your bank - Withdraw at the bank."):format(l.bank), 1, 0.82, 0, true)
     end
     if ns.AccountTooltip then
         ns.AccountTooltip(GameTooltip, l.id, true)
@@ -325,12 +326,14 @@ local function Paint()
     local bankLines = 0
     for _, l in ipairs(all) do
         l.send, l.bank = nil, nil
-        if target and l.short > 0 then
-            local mine = free[l.id] or 0
+        if l.short > 0 then
+            -- for a twink: what you carry goes by mail first
+            local mine = target and free[l.id] or 0
             if mine > 0 then
                 l.send = math.min(l.short, mine)
                 sendLines, sendItems = sendLines + 1, sendItems + l.send
             end
+            -- the rest: what your own bank holds (for you or for the twink)
             local rest = l.short - (l.send or 0)
             if rest > 0 then
                 local onBank = M.MyBank(l.id)
@@ -340,7 +343,7 @@ local function Paint()
     end
     M.sendable = all
     if frame.withdraw then
-        frame.withdraw:SetShown(target and M.bankOpen and bankLines > 0 and true or false)
+        frame.withdraw:SetShown(M.bankOpen and bankLines > 0 and true or false)
         frame.withdraw.text:SetText(("Withdraw (%d)"):format(bankLines))
     end
     if frame.attach then
@@ -483,8 +486,8 @@ local function Build()
     frame.attach:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.attach:Hide()
     frame.withdraw = W.Button(frame, "Withdraw", 92, 20, function() M.Withdraw() end,
-        "Takes what this twink still needs from your bank into your bags (stacks are split to the right amount). "
-        .. "Then mail it with Attach at the mailbox.")
+        "Takes what is still missing from your bank into your bags (stacks are split to the right amount). "
+        .. "For a twink picked under For: mail it afterwards with Attach at the mailbox.")
     frame.withdraw:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.withdraw:Hide()
     hideCheck = W.Check(frame, "Hide packed", function() return db().miniHidePacked end,
