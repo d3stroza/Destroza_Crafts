@@ -216,36 +216,17 @@ local function Build()
     frame.title:SetPoint("TOPLEFT", 10, -8)
     frame.title:SetText(("|cff%02x%02x%02xSkill-Up|r Tracker"):format(r * 255, g * 255, b * 255))
 
-    local close = CreateFrame("Button", nil, frame)
-    close:SetSize(20, 20)
+    local close = W.WinButton(frame, "close", 20, nil, nil, function() T.Toggle(false) end)
     close:SetPoint("TOPRIGHT", -4, -4)
-    close.text = W.Text(close, 14, 0.6)
-    close.text:SetPoint("CENTER")
-    close.text:SetText("x")
-    close:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
-    close:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6) end)
-    close:SetScript("OnClick", function() T.Toggle(false) end)
 
     -- maximize: back to the big window on the Skill-Up tab, the tracker closes
-    local max = CreateFrame("Button", nil, frame)
-    max:SetSize(20, 20)
+    local max = W.WinButton(frame, "max", 20, "Maximize",
+        "Opens Destroza Crafts on the Skill-Up tab and closes the tracker.", function()
+            T.Toggle(false)
+            local big = _G.Destroza_VendorCraftsFrame
+            if not (big and big:IsShown() and ns.db.page == "skill") then ns.OpenPage("skill") end
+        end)
     max:SetPoint("RIGHT", close, "LEFT", -2, 0)
-    max.text = W.Text(max, 12, 0.6)
-    max.text:SetPoint("CENTER")
-    max.text:SetText("[ ]")
-    max:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(1, 1, 1, 1)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Maximize", 1, 1, 1)
-        GameTooltip:AddLine("Opens Destroza Crafts on the Skill-Up tab and closes the tracker.", 0.85, 0.85, 0.85, true)
-        GameTooltip:Show()
-    end)
-    max:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6); GameTooltip:Hide() end)
-    max:SetScript("OnClick", function()
-        T.Toggle(false)
-        local big = _G.Destroza_VendorCraftsFrame
-        if not (big and big:IsShown() and ns.db.page == "skill") then ns.OpenPage("skill") end
-    end)
 
     -- Profession, skill and a bar towards the target
     frame.prof = W.Text(frame, 11, 0.9)

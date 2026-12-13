@@ -567,26 +567,6 @@ end
 -------------------------------------------------------------------------------
 -- Build
 -------------------------------------------------------------------------------
-local function HeadButton(label, size, tipTitle, tipText, onClick)
-    local b = CreateFrame("Button", nil, frame)
-    b:SetSize(20, 20)
-    b.text = W.Text(b, size, 0.6)
-    b.text:SetPoint("CENTER")
-    b.text:SetText(label)
-    b:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(1, 1, 1, 1)
-        if tipTitle then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(tipTitle, 1, 1, 1)
-            GameTooltip:AddLine(tipText, 0.85, 0.85, 0.85, true)
-            GameTooltip:Show()
-        end
-    end)
-    b:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6); GameTooltip:Hide() end)
-    b:SetScript("OnClick", onClick)
-    return b
-end
-
 local function Build()
     frame = CreateFrame("Frame", "Destroza_RaidPrepMini", UIParent)
     -- a new frame starts shown: hide it, so Toggle's Show runs OnShow (that
@@ -612,10 +592,10 @@ local function Build()
     end
 
     -- x closes it and forgets the twink; next time it starts on this character
-    local close = HeadButton("x", 14, nil, nil, function() R.DB().miniTarget = nil; M.Toggle(false) end)
+    local close = W.WinButton(frame, "close", 20, nil, nil, function() R.DB().miniTarget = nil; M.Toggle(false) end)
     close:SetPoint("TOPRIGHT", -4, -4)
     -- maximize: back to the big window on the Raid Prep tab, the mini view closes
-    local max = HeadButton("[ ]", 12, "Maximize", "Opens Destroza Crafts on the Raid Prep tab and closes the mini view.",
+    local max = W.WinButton(frame, "max", 20, "Maximize", "Opens Destroza Crafts on the Raid Prep tab and closes the mini view.",
         function()
             M.Toggle(false)
             local big = _G.Destroza_VendorCraftsFrame

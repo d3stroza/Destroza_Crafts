@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.58.0
+- Window buttons in Windows style, drawn as icons: X closes (red on hover), one square = Maximize (mini views: Skill-Up Tracker, Raid Prep mini view), two squares = Restore Down (big window: opens the mini view of the Skill-Up or Raid Prep tab and closes the window; only on tabs that have one).
+
 ## v1.57.2
 - Auction Watch: the sale sound never played - it only listened for the chat line "A buyer has been found ...", which Forever doesn't seem to send. It now also reacts to the auction house's own sale notice and to an auction of yours turning "sold" in your auctions list (as Naowh notes sales). One sound per sale.
 

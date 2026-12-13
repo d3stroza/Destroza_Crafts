@@ -1984,7 +1984,21 @@ local function Build()
 
     -- Tabs: Profit Crafts | Skill-Up Crafts
     local tabs = {}
+    local restore, ver, closeBtn
+    -- tabs with a mini view: the restore button (two squares) opens it
+    local MINI = {
+        skill = function() if ns.SUTracker then ns.SUTracker.Toggle(true) end end,
+        raid = function() if ns.Raid and ns.Raid.Mini then ns.Raid.Mini.Toggle(true) end end,
+    }
+    local function PaintRestore()
+        if not restore then return end
+        local has = MINI[ns.db.page] ~= nil
+        restore:SetShown(has)
+        ver:ClearAllPoints()
+        ver:SetPoint("RIGHT", has and restore or closeBtn, "LEFT", -8, 0)
+    end
     local function PaintTabs()
+        PaintRestore()
         local ar, ag, ab = W.Accent()
         for key, t in pairs(tabs) do
             local on = ns.db.page == key
@@ -2021,18 +2035,19 @@ local function Build()
     Tab("profiles", "Profiles", 970)
     frame.PaintTabs = PaintTabs
 
-    local close = CreateFrame("Button", nil, frame)
-    close:SetSize(24, 24)
+    local close = W.WinButton(frame, "close", 24, nil, nil, function() frame:Hide() end)
     close:SetPoint("TOPRIGHT", -6, -6)
-    close.text = W.Text(close, 16, 0.6)
-    close.text:SetPoint("CENTER")
-    close.text:SetText("x")
-    close:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
-    close:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 1, 1, 0.6) end)
-    close:SetScript("OnClick", function() frame:Hide() end)
+    closeBtn = close
+    -- restore down (two squares): this tab's mini view instead of the big window
+    restore = W.WinButton(frame, "restore", 24, "Restore Down",
+        "Opens this tab's mini view and closes the big window.", function()
+            local open = MINI[ns.db.page]
+            if open then open() end
+        end)
+    restore:SetPoint("RIGHT", close, "LEFT", -2, 0)
 
-    -- Version, small and dim, left of the close button
-    local ver = W.Text(frame, 10, W.DIM_A)
+    -- Version, small and dim, left of the buttons
+    ver = W.Text(frame, 10, W.DIM_A)
     ver:SetPoint("RIGHT", close, "LEFT", -8, 0)
     ver:SetJustifyH("RIGHT")
     ver:SetText("v" .. (((C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata)("Destroza_Crafts", "Version") or "?"))
