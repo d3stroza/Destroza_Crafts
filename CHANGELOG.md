@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.58.1
+- Writs, Merchant's Favor: the crate list stayed empty ("No Waylaid Crates known yet") when the crate names were still loading the first time it was built. It is built again once they are loaded, also when the Writs tab is opened later.
+- Merchant's Favor: "Earthly Expert Herbs" and "Flowering Expert Herbs" crates were missing from the list.
+
 ## v1.58.0
 - Window buttons in Windows style, drawn as icons: X closes (red on hover), one square = Maximize (mini views: Skill-Up Tracker, Raid Prep mini view), two squares = Restore Down (big window: opens the mini view of the Skill-Up or Raid Prep tab and closes the window; only on tabs that have one).
 

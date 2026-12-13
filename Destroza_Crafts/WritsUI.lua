@@ -1017,7 +1017,11 @@ function ns.BuildWritsPage(parent, height)
     list.fixedHeight = height - 16
     BuildList(list)
     ns.SideStrip(page, side, list)
-    page:SetScript("OnShow", function() if not plans and not crateRows then WR.Plan() else Paint() end end)
+    page:SetScript("OnShow", function()
+        -- names that were still loading when the list was built: build it again
+        if (not plans and not crateRows) or WR.needReplan
+            or (db().goal == "favor" and crateRows and #crateRows == 0) then WR.Plan() else Paint() end
+    end)
     return page
 end
 

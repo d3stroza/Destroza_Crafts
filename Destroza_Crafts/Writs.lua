@@ -861,8 +861,11 @@ local function CrateFavor(id)
         WR.needReplan = true
         return
     end
-    local tier = name:match(":%s*(%a+)")
-    local base = tier and CRATE_FAVOR[tier]
+    -- the tier word can follow another word ("Waylaid Crate: Earthly Expert Herbs")
+    local tier, base
+    for word in name:gmatch("%a+") do
+        if CRATE_FAVOR[word] then tier, base = word, CRATE_FAVOR[word]; break end
+    end
     if not base then return end
     local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id) or 1
     local learned = db().crateFavor[id]
@@ -874,6 +877,7 @@ WR.CrateFavor = CrateFavor
 -- Every crate: its cheapest filling, what it costs (crate + filling, from the
 -- bags when that option is on, else the AH or a vendor) and the Favor it pays.
 function WR.CrateOverview()
+    WR.needReplan = false
     local nf = Naowh()
     local crates = nf and nf.WaylaidCrates
     if not crates then return nil, "Naowh's Waylaid Crate data is not loaded." end
@@ -1211,7 +1215,6 @@ nameEv:SetScript("OnEvent", function(_, _, id)
     C_Timer.After(0.3, function()
         nameQueued = false
         if WR.needReplan and WR.Plan and WR.IsShown and WR.IsShown() then
-            WR.needReplan = false
             WR.Plan()
         elseif WR.Refresh then
             WR.Refresh()
