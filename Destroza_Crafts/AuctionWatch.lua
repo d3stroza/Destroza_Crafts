@@ -109,16 +109,17 @@ local function ReadOwned()
     -- a sale: an auction that turned "sold" since the last read (the first
     -- read after opening the AH only learns what was sold before)
     local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
-    local fresh = false
+    local fresh = 0
     for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
         local a = AH.GetOwnedAuctionInfo(i)
         if a and a.auctionID and a.status == SOLD and not soldSeen[a.auctionID] then
             soldSeen[a.auctionID] = true
-            if soldPrimed then fresh = true end
+            if soldPrimed then fresh = fresh + 1 end
         end
     end
+    if not soldPrimed and OnSold then OnSold(0) end   -- priming: forget earlier notices
     soldPrimed = true
-    if fresh and OnSold then OnSold() end
+    if fresh > 0 and OnSold then OnSold(fresh) end
     local n = AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0
     local active = Enum.AuctionStatus and Enum.AuctionStatus.Active or 0
     for i = 1, n do
@@ -587,14 +588,26 @@ local function SaleSound()
     return SALE_SOUNDS[1]
 end
 PlaySale = function() SaleSound().play() end
--- one sound per sale, however many signs of it arrive (chat line, AH
--- notification, the auction turning "sold")
-local lastSale = 0
-OnSold = function()
-    if not DB().coin then return end
+-- one sound per sale, however many signs of it arrive: the chat line and the
+-- AH notification come together (one sale within 3 s); the auction turning
+-- "sold" in your list comes with a later refresh and only sounds for sales
+-- no notice was heard for. OnSold() = a notice, OnSold(n) = n sold in the list,
+-- OnSold(0) = the list was read fresh (notices before it are forgotten).
+local lastSale, noticed, noticedAt = 0, 0, 0
+OnSold = function(listed)
+    if listed then
+        if listed == 0 or GetTime() - noticedAt > 300 then noticed = 0 end
+        local new = listed - noticed
+        noticed = math.max(0, noticed - listed)
+        if new <= 0 then return end
+        lastSale = GetTime()
+        if DB().coin then PlaySale() end
+        return
+    end
     if GetTime() - lastSale < 3 then return end
     lastSale = GetTime()
-    PlaySale()
+    noticed, noticedAt = noticed + 1, GetTime()
+    if DB().coin then PlaySale() end
 end
 
 local function SaleSoundMenu()

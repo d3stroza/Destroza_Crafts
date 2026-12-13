@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.58.2
+- Auction Watch: the sale sound sometimes played twice - once for the AH's "sold" notice and again when the next refresh found the auction sold in your list (more than 3 s later). A sale already announced no longer sounds again from the list; the list only sounds for sales no notice came for.
+
 ## v1.58.1
 - Writs, Merchant's Favor: the crate list stayed empty ("No Waylaid Crates known yet") when the crate names were still loading the first time it was built. It is built again once they are loaded, also when the Writs tab is opened later.
 - Merchant's Favor: "Earthly Expert Herbs" and "Flowering Expert Herbs" crates were missing from the list.
