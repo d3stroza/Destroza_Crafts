@@ -26,4 +26,10 @@
     <Binding name="DESTROZACRAFTS_TRACKER" category="ADDONS">
         DestrozaCrafts_Tracker()
     </Binding>
+    <Binding name="DESTROZACRAFTS_AHCOUNTER" category="ADDONS">
+        DestrozaCrafts_AHCounter()
+    </Binding>
+    <Binding name="DESTROZACRAFTS_AHCANCEL" category="ADDONS">
+        DestrozaCrafts_AHCancel()
+    </Binding>
 </Bindings>

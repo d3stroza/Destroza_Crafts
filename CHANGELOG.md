@@ -1,5 +1,70 @@
 # Changelog
 
+## v1.57.2
+- Auction Watch: the sale sound never played - it only listened for the chat line "A buyer has been found ...", which Forever doesn't seem to send. It now also reacts to the auction house's own sale notice and to an auction of yours turning "sold" in your auctions list (as Naowh notes sales). One sound per sale.
+
+## v1.57.1
+- Auction Watch: the fee counter took AH purchases (and other money spent at the same moment) for deposits - e.g. 881g lost after 24 cancels. A deposit now only counts up to 5% of the item's price, and a cancel takes no money change any more. The wrong values learned so far and today's fee sum are reset once.
+
+## v1.57.0
+- Auction Watch: tidier window. It shows your items, Cancel old and the fee line; the settings fold out under a "Settings" button at the top, in three columns: Refresh (refresh time), Posting (Counter duration, Cancel older at same price) and Alarm (Sound, Flash, Sale sound, Repeat with its time). "Sale coin" is called "Sale sound" now.
+
+## v1.56.0
+- Auction Watch: "Repeat alarm" (off by default) with a slider "Repeat every" (5-120 s, 15 s). While you are not on top and Counter is possible, sound and flash come again at that pace until you are on top again.
+
+## v1.55.2
+- Auction Watch: the Cash register sale sound is gone (the three coins didn't play). Default is Quest complete.
+
+## v1.55.1
+- Auction Watch: pick the sale sound - right-click Sale coin: Cash register (3 coins, new default), Quest complete, Ready check, Level up or the single coin. A click in the list plays it.
+
+## v1.55.0
+- Auction Watch: right-click Sound, Flash or Sale coin to test it (named in their tooltips). The Test alarm button is gone.
+
+## v1.54.10
+- Auction Watch: "Also older at same price" was cut off.
+
+## v1.54.9
+- Auction Watch: new switch "Sale coin" (on) - a gold coin sound when one of your auctions sells, for any item and also with the auction house closed. The window is a bit wider for it.
+
+## v1.54.8
+- Auction Watch: the fee counter stayed at 0. The deposit is now read from your money when an auction is created - for every post, also Naowh's - and counted as lost when that auction is cancelled. Auctions posted before this version have no deposit on record; they count with the last deposit seen for the same item.
+
+## v1.54.7
+- Auction Watch: a click on an item opens the auction house's list of all its auctions (Back / Bid / Buyout), not Naowh's Buy page. Only when Naowh's window covers the AH does its own listing of the item open.
+
+## v1.54.6
+- Auction Watch: the alarm sound is back on the Master channel.
+
+## v1.54.5
+- Auction Watch: the alarm sound plays on the Sound Effects channel (was Master).
+
+## v1.54.4
+- Auction Watch: click an item row to open its auction page (Naowh's Buy page with its listings, as from Naowh's My Auctions); Shift-click links it in chat.
+
+## v1.54.3
+- Auction Watch: Test alarm fires at once (no 3 s wait).
+- Auction Watch: the window is wider - the fee line, "Refresh every" and "Sound" were cut off.
+
+## v1.54.2
+- Auction Watch: Cancel old shows red while there is something to cancel.
+- Auction Watch: Cancel old goes strictly oldest first (undercut and older duplicates alike); the tooltip said "undercut first", that was wrong.
+
+## v1.54.1
+- Auction Watch: the refresh time is a slider now (3-120 s, click the number to type one) instead of 15/30/60 s.
+- Auction Watch: "Test alarm" button - shows the warning text, plays the sound and flashes the taskbar after 3 s (switch to another window to see the flash).
+
+## v1.54.0
+- New: **Auction Watch** at the auction house (switch "Auction Watch" next to "Top 3 crafts" under Naowh's Scan Prices, or /dcah).
+  - Every 15/30/60 s it reads your auctions and their listings. Each item shows whether your auction is the newest at the lowest price ("On top") or who is newer.
+  - Alarm when someone else takes the top: raid warning text, sound and a taskbar flash (sound and flash can be switched off).
+  - Counter: posts one more from your bags at exactly the lowest price - matched, never lower. One click = one post (the game needs a click or key press for every post). Locked for 3 s after a post against double clicks.
+  - Minimum price per item: below it Counter stays off and the alarm says so.
+  - Cancel old (N): each click cancels one undercut auction, then (switch on) your older auctions at the lowest price; the newest stays.
+  - Fee counter: counters, cancels and the deposits lost by cancelling today.
+  - Key bindings (Esc > Key Bindings > AddOns > Destroza Crafts): "Auction Watch: Counter" and "Auction Watch: Cancel next old auction".
+  - Right-click an item row to stop watching it. Commodities are not watched (no order by time).
+
 ## v1.53.0
 - Raid Prep mini view: "For:" shows your character's name (first name and surname, class colour) instead of "This character".
 - New **Pick up from** list under the packing list: the characters you still have to log onto for what is missing after your bags, your bank (Withdraw) and, for a twink, what you carry (Attach). Sorted for the fewest logins: the character that covers the most comes first, characters that add nothing new are left out. Hover a character to see which items and how many to take.
@@ -391,6 +456,7 @@
 ## v1.11.1
 - Removed the AH sell chance again (not reliable enough at a glance).
 - Warning chips above the list: when they don't fit next to the search bar, a single chip ends in "..." and several chips show only their "!" - hover for the full text.
+
 ## v1.11.0
 - AH sell chance: with "Sell results on the AH" on, a coloured square before the profit shows how well the result sells on the auction house (green: sells well, yellow: slowly, red: hardly, grey: not enough data).
 - Estimated from Naowh Forever's market history (listings per day over 14 days, price trend) and your own AH sales of the last 30 days; the row tooltip shows the details.
