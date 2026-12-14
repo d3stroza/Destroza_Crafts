@@ -40,6 +40,7 @@ local DEF = {
     dep = {},             -- [auctionID] = { d = deposit, t = time, i = itemID }
     lastDep = {},         -- [itemID] = deposit of the last post
     stats = {},           -- { day, posts, cancels, fees }
+    sold = {},            -- [itemID] = { time(), ... }: others' auctions that likely sold (last hour)
     pos = nil,
 }
 
@@ -178,12 +179,70 @@ local function ItemName(id)
     return (o and o.link) or C_Item.GetItemNameByID(id) or ("item " .. id)
 end
 
+-------------------------------------------------------------------------------
+-- Likely sales of others: an auction of someone else that was among the
+-- cheapest at the last refresh and is gone now - while it was not about to
+-- run out (time left not "short") - was most likely bought. A cancel looks
+-- the same; that is why it says "likely". Only compared between two reads at
+-- most a few refreshes apart, so reopening the AH later counts nothing.
+-------------------------------------------------------------------------------
+local SOLD_KEEP = 3600            -- the counter covers the last hour
+local SHORT = Enum.AuctionHouseTimeLeftBand and Enum.AuctionHouseTimeLeftBand.Short or 0
+
+local function SoldList(id)
+    local all = DB().sold
+    local list = all[id]
+    if not list then return nil end
+    local now, kept = time(), {}
+    for _, t in ipairs(list) do if now - t < SOLD_KEEP then kept[#kept + 1] = t end end
+    all[id] = #kept > 0 and kept or nil
+    return all[id]
+end
+
+local function SoldCount(id)
+    local list = SoldList(id)
+    return list and #list or 0
+end
+
+local function CheckSold(id, old, s, complete)
+    if not (old and old.list and complete) then return end
+    if GetTime() - old.t > math.max(90, (DB().interval or 30) * 3) then return end
+    local cheapest = old.lowest
+    if not cheapest then return end
+    -- an auction of the same seller at the same price that is new now: he
+    -- took his old one back and posted it again (to be newest) - not a sale
+    local function Reposted(a)
+        for bid, b in pairs(s.list) do
+            if not old.list[bid] and b.owner and b.owner == a.owner and math.abs(b.p - a.p) <= 0.5 then return true end
+        end
+        return false
+    end
+    for aid, a in pairs(old.list) do
+        if not s.list[aid] and not a.mine and a.p <= cheapest + 0.5 and a.left ~= SHORT and not Reposted(a) then
+            local all = DB().sold
+            all[id] = all[id] or {}
+            for _ = 1, math.max(1, a.q or 1) do table.insert(all[id], time()) end
+            print(TAG .. ("Likely sold: %s%s for %s (%s)"):format(ItemName(id),
+                (a.q or 1) > 1 and (" x" .. a.q) or "", ns.Money(a.p), a.owner or "someone"))
+        end
+    end
+end
+
 local function ReadListings(key)
     local id = key.itemID
     local n = AH.GetNumItemSearchResults(key) or 0
     local lowest, best
+    local list = {}
     for i = 1, n do
         local r = AH.GetItemSearchResultInfo(key, i)
+        if r and r.auctionID and r.buyoutAmount and r.buyoutAmount > 0 then
+            local mine = r.containsOwnerItem
+            if not mine and r.owners then
+                for _, o in ipairs(r.owners) do if o == "player" or o == UnitName("player") then mine = true end end
+            end
+            list[r.auctionID] = { p = r.buyoutAmount / (r.quantity or 1), q = r.quantity or 1,
+                left = r.timeLeft, mine = mine and true or false, owner = r.owners and r.owners[1] }
+        end
         if r and r.buyoutAmount and r.buyoutAmount > 0 then
             local p = r.buyoutAmount / (r.quantity or 1)
             if not lowest or p < lowest - 0.5 then
@@ -194,7 +253,11 @@ local function ReadListings(key)
         end
     end
     local old = state[id]
-    local s = { t = GetTime(), lowest = lowest, count = n }
+    local s = { t = GetTime(), lowest = lowest, count = n, list = list }
+    -- only a full answer can tell what is gone (an empty or cut-off one can't)
+    local complete = n > 0 and (not AH.HasFullItemSearchResults or AH.HasFullItemSearchResults(key))
+    if not complete then s.list = nil end
+    CheckSold(id, old, s, complete)
     if best then
         local mine = best.containsOwnerItem
         if not mine and best.owners then
@@ -885,7 +948,9 @@ BuildFrame = function()
                 local mine = o and #o.auctions or 0
                 l.icon:SetTexture(C_Item.GetItemIconByID(id) or 134400)
                 l.icon:SetDesaturated(ign and true or false)
-                l.name:SetText(ItemName(id) .. ("  |cff999999%d listed · %d in bags|r"):format(mine, BagCount(id)))
+                local sold = SoldCount(id)
+                l.name:SetText(ItemName(id) .. ("  |cff999999%d listed · %d in bags|r"):format(mine, BagCount(id))
+                    .. (sold > 0 and ("  |cff8cd9ff~%d sold / 1h|r"):format(sold) or ""))
                 local sub, tint
                 local floor = DB().floor[id]
                 if ign then

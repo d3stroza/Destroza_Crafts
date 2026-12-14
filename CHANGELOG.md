@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.59.0
+- Auction Watch: likely sales of others. An auction of someone else that was among the cheapest at the last refresh and is gone at the next one - while it was not about to run out - was most likely bought (a cancel looks the same, hence "likely"; a seller who takes his auction back and posts it again at the same price is not counted). Each one prints a chat line ("Likely sold: item for price (seller)"), and every watched item shows "~N sold / 1h" in light blue.
+
 ## v1.58.3
 - Writs: "Start route" stands out now - bigger, filled in the accent colour with an accent border (stronger on hover), greyed out while there is no plan.
 - Writs: the help text no longer says "once a day" - each writ can be handed in once.
