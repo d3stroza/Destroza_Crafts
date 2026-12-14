@@ -736,7 +736,7 @@ local function BuildSidebar(side)
     help:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     help:SetJustifyH("LEFT")
     help:SetWordWrap(true)
-    help:SetText("Customers and spots come from Naowh's quest data, then QuestieDB, and your own hand-ins win. Each writ once a day per character.")
+    help:SetText("Customers and spots come from Naowh's quest data, then QuestieDB, and your own hand-ins win. Each writ can be handed in once.")
 end
 
 local function Card(parent, i, x, w)
@@ -988,13 +988,13 @@ local function BuildList(list)
     emptyText:SetText("Pick a goal, type a target and press Plan.")
 
     foot = {}
-    foot.start = W.Button(list, "Start route", 120, 28, function()
+    foot.start = W.PrimaryButton(list, "Start route", 150, 30, function()
         local p = SelectedPlan()
         if not p then return end
         route.Start("rep", p)
     end, "Puts what the plan needs to buy on Naowh's Shopping List and opens the Writ Route window with a marker on the first step.")
     foot.start:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 0, 6)
-    foot.shop = W.Button(list, "Only shopping list", 140, 28, function()
+    foot.shop = W.Button(list, "Only shopping list", 140, 30, function()
         local p = SelectedPlan()
         if p then WR.ShopRep(p) end
     end)

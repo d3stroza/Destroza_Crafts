@@ -2,7 +2,7 @@
 --
 -- Two goals on one page:
 --   Reputation  (Durotar Supply and Logistics / Azeroth Commerce Authority) from
---               Craftsman's Writs, each writ once a day.
+--               Craftsman's Writs, each writ once (one-time quests).
 --   Merchant's Favor from filled Waylaid Crates.
 --
 -- Everything is read at runtime, nothing is copied from another addon:

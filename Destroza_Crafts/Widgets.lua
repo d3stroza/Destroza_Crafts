@@ -182,6 +182,39 @@ function W.Button(parent, text, w, h, onClick, tip)
 end
 
 -------------------------------------------------------------------------------
+-- Main action button: the same flat button, filled with the accent colour,
+-- accent border and brighter text, so the one thing to click stands out.
+-- Hover makes the fill stronger.
+-------------------------------------------------------------------------------
+function W.PrimaryButton(parent, text, w, h, onClick, tip)
+    local b = W.Button(parent, text, w, h, onClick, tip)
+    W.SetFont(b.text, 13)
+    b.fill = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.fill:SetAllPoints()
+    local function Paint(self, hot)
+        local r, g, bl = W.Accent()
+        self.fill:SetColorTexture(r, g, bl, hot and 0.42 or 0.26)
+        W.SetBorder(self, r, g, bl, hot and 1 or 0.85)
+        self.text:SetTextColor(1, 1, 1, 1)
+    end
+    -- SetScript drops W.Button's handlers and tooltip hooks: both again here
+    b:SetScript("OnEnter", function(self)
+        Paint(self, true)
+        if tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(text, 1, 1, 1)
+            GameTooltip:AddLine(tip, 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self) Paint(self, false); GameTooltip:Hide() end)
+    b:HookScript("OnDisable", function(self) self:SetAlpha(0.4) end)
+    b:HookScript("OnEnable", function(self) self:SetAlpha(1) end)
+    Paint(b, false)
+    return b
+end
+
+-------------------------------------------------------------------------------
 -- Square on/off button with an icon. On: icon in full colour, accent border
 -- and a light accent tint. Off: icon greyed out and dim.
 -- W.IconToggle(parent, size, icon, get, set, title, tip) -> b with b:Update().
