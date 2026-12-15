@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.60.0
+- Auction Watch: likely sales of others are no longer printed to chat. Each item has a small "SOLD 24H" button (left of MIN) with the count of the last 24 hours; hover shows every likely sale with time (and date if not today), how many, the seller and the price each, plus the counts of the last hour and the last 24 hours. Right-click clears the item's list. Kept for 24 hours (up to 40 per item), also across logouts - easy to check after being AFK.
+
 ## v1.59.0
 - Auction Watch: likely sales of others. An auction of someone else that was among the cheapest at the last refresh and is gone at the next one - while it was not about to run out - was most likely bought (a cancel looks the same, hence "likely"; a seller who takes his auction back and posts it again at the same price is not counted). Each one prints a chat line ("Likely sold: item for price (seller)"), and every watched item shows "~N sold / 1h" in light blue.
 

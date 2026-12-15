@@ -40,7 +40,7 @@ local DEF = {
     dep = {},             -- [auctionID] = { d = deposit, t = time, i = itemID }
     lastDep = {},         -- [itemID] = deposit of the last post
     stats = {},           -- { day, posts, cancels, fees }
-    sold = {},            -- [itemID] = { time(), ... }: others' auctions that likely sold (last hour)
+    soldLog = {},         -- [itemID] = { { t = time(), p = copper each, q = count, o = seller }, ... }: likely sales (24 h)
     pos = nil,
 }
 
@@ -53,6 +53,7 @@ local function DB()
         if a[k] == nil then a[k] = type(v) == "table" and {} or v end
     end
     if type(a.interval) ~= "number" then a.interval = DEF.interval end
+    a.sold = nil   -- old timestamp-only list (before the sold log)
     return a
 end
 
@@ -186,22 +187,28 @@ end
 -- the same; that is why it says "likely". Only compared between two reads at
 -- most a few refreshes apart, so reopening the AH later counts nothing.
 -------------------------------------------------------------------------------
-local SOLD_KEEP = 3600            -- the counter covers the last hour
+local SOLD_KEEP = 24 * 3600       -- the log keeps the last 24 hours
+local SOLD_MAX = 40               -- and at most this many entries per item
 local SHORT = Enum.AuctionHouseTimeLeftBand and Enum.AuctionHouseTimeLeftBand.Short or 0
 
 local function SoldList(id)
-    local all = DB().sold
+    local all = DB().soldLog
     local list = all[id]
     if not list then return nil end
     local now, kept = time(), {}
-    for _, t in ipairs(list) do if now - t < SOLD_KEEP then kept[#kept + 1] = t end end
+    for _, e in ipairs(list) do if now - e.t < SOLD_KEEP then kept[#kept + 1] = e end end
+    while #kept > SOLD_MAX do table.remove(kept, 1) end
     all[id] = #kept > 0 and kept or nil
     return all[id]
 end
 
-local function SoldCount(id)
+-- items likely sold (counting stack sizes) in the last `secs` seconds
+local function SoldCount(id, secs)
     local list = SoldList(id)
-    return list and #list or 0
+    if not list then return 0 end
+    local now, n = time(), 0
+    for _, e in ipairs(list) do if now - e.t < (secs or SOLD_KEEP) then n = n + (e.q or 1) end end
+    return n
 end
 
 local function CheckSold(id, old, s, complete)
@@ -219,11 +226,9 @@ local function CheckSold(id, old, s, complete)
     end
     for aid, a in pairs(old.list) do
         if not s.list[aid] and not a.mine and a.p <= cheapest + 0.5 and a.left ~= SHORT and not Reposted(a) then
-            local all = DB().sold
+            local all = DB().soldLog
             all[id] = all[id] or {}
-            for _ = 1, math.max(1, a.q or 1) do table.insert(all[id], time()) end
-            print(TAG .. ("Likely sold: %s%s for %s (%s)"):format(ItemName(id),
-                (a.q or 1) > 1 and (" x" .. a.q) or "", ns.Money(a.p), a.owner or "someone"))
+            table.insert(all[id], { t = time(), p = a.p, q = a.q or 1, o = a.owner })
         end
     end
 end
@@ -743,6 +748,41 @@ local function MakeRow(parent, i)
         GameTooltip:Show()
     end)
     l.floor:SetScript("OnLeave", GameTooltip_Hide)
+    -- likely sales of others: count of the last 24 h; hover = when, how many,
+    -- what price, who; right-click clears the list of this item
+    l.sold = W.Button(l, "", 64, 22, function(self, mouse)
+        if mouse == "RightButton" then DB().soldLog[self:GetParent().id] = nil; Paint() end
+    end)
+    l.sold:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    l.sold:SetPoint("RIGHT", l.floor, "LEFT", -8, 0)
+    l.sold:HookScript("OnEnter", function(self)
+        local id = self:GetParent().id
+        local list = id and SoldList(id)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Likely sold - " .. ItemName(id), 1, 1, 1)
+        GameTooltip:AddLine("Others' cheapest auctions that disappeared before running out. A cancel looks the same, so: likely.", 0.75, 0.75, 0.75, true)
+        GameTooltip:AddLine(" ")
+        if list then
+            local today = date("%d.%m.")
+            for i = #list, 1, -1 do
+                local e = list[i]
+                local day = date("%d.%m.", e.t)
+                GameTooltip:AddDoubleLine(
+                    (day ~= today and (day .. " ") or "") .. date("%H:%M", e.t) .. "   " .. (e.q or 1) .. "x  " .. (e.o or "someone"),
+                    ns.Money(e.p) .. " each", 0.9, 0.9, 0.9, 1, 1, 1)
+            end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine("Last hour", tostring(SoldCount(id, 3600)), 0.7, 0.85, 1, 1, 1, 1)
+            GameTooltip:AddDoubleLine("Last 24 hours", tostring(SoldCount(id)), 0.7, 0.85, 1, 1, 1, 1)
+        end
+        GameTooltip:AddLine("Right-click: clear this list", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    l.sold:HookScript("OnLeave", GameTooltip_Hide)
+    l.soldLabel = W.Text(l, 9, W.SECTION_A)
+    l.soldLabel:SetPoint("BOTTOM", l.sold, "TOP", 0, 1)
+    l.soldLabel:SetText("SOLD 24H")
+
     l.minLabel = W.Text(l, 9, W.SECTION_A)
     l.minLabel:SetPoint("BOTTOM", l.floor, "TOP", 0, 1)
     l.minLabel:SetText("MIN")
@@ -949,8 +989,8 @@ BuildFrame = function()
                 l.icon:SetTexture(C_Item.GetItemIconByID(id) or 134400)
                 l.icon:SetDesaturated(ign and true or false)
                 local sold = SoldCount(id)
-                l.name:SetText(ItemName(id) .. ("  |cff999999%d listed · %d in bags|r"):format(mine, BagCount(id))
-                    .. (sold > 0 and ("  |cff8cd9ff~%d sold / 1h|r"):format(sold) or ""))
+                l.name:SetText(ItemName(id) .. ("  |cff999999%d listed · %d in bags|r"):format(mine, BagCount(id)))
+                l.sold.text:SetText(sold > 0 and ("|cff8cd9ff~%d|r"):format(sold) or "|cff6060600|r")
                 local sub, tint
                 local floor = DB().floor[id]
                 if ign then
