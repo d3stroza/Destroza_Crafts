@@ -77,7 +77,7 @@ D.CATS = {
     { key = "recover", col = 2, name = "Resource Recovery", note = "own 2 min cooldown",  color = { 0.66, 0.40, 0.90 },
       items = { 9421, 15723, 11951, 20520, 12662, 7676 } },
     { key = "engi",    col = 2, name = "Engineering",      note = "explosives: 1 min cooldown", color = { 0.88, 0.56, 0.30 },
-      items = { 10646, 18641, 260814, 15993, 260816, 16005, 16040, 260818, 10562, 10514, 4390, 4384, 16023, 4392, 22261 },
+      items = { 10646, 18641, 260814, 15993, 260816, 16005, 16040, 260818, 10562, 10514, 4390, 4384, 16023, 4392, 22261, 18232 },
       kinds = { explosive = true } },
     { key = "bandage", col = 2, name = "Bandages",         note = "",                    color = { 0.92, 0.92, 0.86 },
       items = { 14530, 14529, 8545, 8544 }, kinds = { bandage = true } },

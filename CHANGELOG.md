@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.61.1
+- Raid Prep: Field Repair Bot 74A can be added to the packing list (category Engineering).
+
 ## v1.61.0
 - Raid Prep mini view: Attach (mail) and Withdraw (bank) no longer split stacks. They move the best whole stack instead - one of exactly the amount, else the smallest that covers it, else the biggest ones until it is covered. Sometimes a few more than needed, but much faster, no free bag slot needed and no more hiccups from stacks still settling after a split.
 
