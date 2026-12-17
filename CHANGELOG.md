@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.61.0
+- Raid Prep mini view: Attach (mail) and Withdraw (bank) no longer split stacks. They move the best whole stack instead - one of exactly the amount, else the smallest that covers it, else the biggest ones until it is covered. Sometimes a few more than needed, but much faster, no free bag slot needed and no more hiccups from stacks still settling after a split.
+
 ## v1.60.0
 - Auction Watch: likely sales of others are no longer printed to chat. Each item has a small "SOLD 24H" button (left of MIN) with the count of the last 24 hours; hover shows every likely sale with time (and date if not today), how many, the seller and the price each, plus the counts of the last hour and the last 24 hours. Right-click clears the item's list. Kept for 24 hours (up to 40 per item), also across logouts - easy to check after being AFK.
 

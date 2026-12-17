@@ -620,13 +620,14 @@ local function Build()
     frame.forBtn:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
     shop:SetPoint("TOPRIGHT", -8, -56)
     frame.attach = W.Button(frame, "Attach", 74, 20, function() M.Attach() end,
-        "Puts what this twink still needs from your bags into the mail you are writing (stacks are split to the "
-        .. "right amount) and fills in its name. Sending is up to you.")
+        "Puts what this twink still needs from your bags into the mail you are writing and fills in its name. "
+        .. "Whole stacks, the best fit (no splitting) - sometimes a few more than needed. Sending is up to you.")
     frame.shop = shop
     frame.attach:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.attach:Hide()
     frame.withdraw = W.Button(frame, "Withdraw", 92, 20, function() M.Withdraw() end,
-        "Takes what is still missing from your bank into your bags (stacks are split to the right amount). "
+        "Takes what is still missing from your bank into your bags - whole stacks, the best fit (no splitting), "
+        .. "sometimes a few more than needed. "
         .. "For a twink picked under For: mail it afterwards with Attach at the mailbox.")
     frame.withdraw:SetPoint("RIGHT", shop, "LEFT", -4, 0)
     frame.withdraw:Hide()
@@ -672,20 +673,9 @@ end
 
 -------------------------------------------------------------------------------
 -- Attach: the missing amounts into the open Send Mail, one step at a time
--- (pick up or split a stack, drop it into a free attachment slot).
+-- (pick up the best whole stack, drop it into a free attachment slot).
 -------------------------------------------------------------------------------
 local attaching
--- an empty slot in a normal bag (not a herb, ore or soul bag)
-local function FreeBagSlot()
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
-        local free, family = C_Container.GetContainerNumFreeSlots(bag)
-        if free and free > 0 and (family or 0) == 0 then
-            for s = 1, C_Container.GetContainerNumSlots(bag) do
-                if not C_Container.GetContainerItemInfo(bag, s) then return bag, s end
-            end
-        end
-    end
-end
 local function FreeSlot()
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
         if not GetSendMailItemLink(i) then return i end
@@ -701,6 +691,18 @@ local function Attached(id)
         end
     end
     return n
+end
+
+-- The best whole stack for a need (no splitting): one of exactly the amount,
+-- else the smallest that covers it, else the biggest (more are taken next step).
+local function PickStack(stacks, want)
+    local exact, cover, biggest
+    for _, st in ipairs(stacks) do
+        if st.count == want then exact = st; break end
+        if st.count > want and (not cover or st.count < cover.count) then cover = st end
+        if not biggest or st.count > biggest.count then biggest = st end
+    end
+    return exact or cover or biggest
 end
 
 function M.Attach()
@@ -737,27 +739,20 @@ function M.Attach()
             print("|cffffd200Destroza Raid Prep:|r all attachment slots are used - send this mail, then press Attach again.")
             return
         end
-        -- a stack of exactly what is needed (or less) goes in whole; a bigger
-        -- one is first split into a free bag slot - the mail takes a split
-        -- stack straight from the cursor as the whole stack
-        -- pick: a stack of exactly the amount, else the biggest one that fits,
-        -- else split a bigger one
-        local locked, big, fit, fitN = false, nil, nil, 0
+        -- the best whole stack goes in (no splitting - sometimes a few more than needed)
+        local locked, stacks = false, {}
         for bag = 0, (NUM_BAG_SLOTS or 4) do
             for s = 1, C_Container.GetContainerNumSlots(bag) do
                 local info = C_Container.GetContainerItemInfo(bag, s)
                 if info and info.itemID == job.id and info.isLocked then locked = true end
                 if info and info.itemID == job.id and not info.isLocked and not info.isBound then
-                    local count = info.stackCount or 1
-                    if count == want then fit, fitN = { bag = bag, slot = s }, math.huge
-                    elseif count < want and count > fitN then fit, fitN = { bag = bag, slot = s }, count
-                    elseif count > want then big = big or { bag = bag, slot = s } end
+                    stacks[#stacks + 1] = { bag = bag, slot = s, count = info.stackCount or 1 }
                 end
             end
         end
-        -- a stack bigger than needed is split first, unless one fits exactly
-        if fit and (fitN == math.huge or not big) then
-            C_Container.PickupContainerItem(fit.bag, fit.slot)
+        local pick = PickStack(stacks, want)
+        if pick then
+            C_Container.PickupContainerItem(pick.bag, pick.slot)
             ClickSendMailItemButton(slot)
             if CursorHasItem() then
                 -- the mail took it not (bound or not mailable): put it back, next item
@@ -766,18 +761,7 @@ function M.Attach()
             end
             return C_Timer.After(0.2, Step)
         end
-        if big and not locked then
-            local eb, es = FreeBagSlot()
-            if not eb then
-                attaching = false
-                print("|cffffd200Destroza Raid Prep:|r no free bag slot to split the stack - make one free and press Attach again.")
-                return
-            end
-            C_Container.SplitContainerItem(big.bag, big.slot, want)
-            C_Container.PickupContainerItem(eb, es)
-            return C_Timer.After(0.35, Step)
-        end
-        -- only locked stacks (a split still settling): try again shortly, a few times
+        -- only locked stacks (still moving): try again shortly, a few times
         job.tries = (job.tries or 0) + 1
         if locked and job.tries < 15 then return C_Timer.After(0.2, Step) end
         table.remove(queue, 1)
@@ -849,30 +833,27 @@ function M.Withdraw()
         local job = queue[1]
         if not job then withdrawing = false; M.Sync(); return end
         if job.n <= 0 then table.remove(queue, 1); return C_Timer.After(0, Step) end
-        local locked = false
+        -- the best whole stack into your bags (no splitting - sometimes a few more than needed)
+        local locked, stacks = false, {}
         for _, bag in ipairs(BankBags()) do
             for s = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
                 local info = C_Container.GetContainerItemInfo(bag, s)
                 if info and info.itemID == job.id and info.isLocked then locked = true end
                 if info and info.itemID == job.id and not info.isLocked and not info.isBound then
-                    local count = info.stackCount or 1
-                    if count <= job.n then
-                        C_Container.UseContainerItem(bag, s)   -- whole stack into your bags
-                        job.n = job.n - count
-                    else
-                        local db_, ds = EmptyBagSlot()
-                        if not db_ then
-                            withdrawing = false
-                            print("|cffffd200Destroza Raid Prep:|r your bags are full.")
-                            return
-                        end
-                        C_Container.SplitContainerItem(bag, s, job.n)
-                        C_Container.PickupContainerItem(db_, ds)
-                        job.n = 0
-                    end
-                    return C_Timer.After(0.25, Step)
+                    stacks[#stacks + 1] = { bag = bag, slot = s, count = info.stackCount or 1 }
                 end
             end
+        end
+        local pick = PickStack(stacks, job.n)
+        if pick then
+            if not EmptyBagSlot() then
+                withdrawing = false
+                print("|cffffd200Destroza Raid Prep:|r your bags are full.")
+                return
+            end
+            C_Container.UseContainerItem(pick.bag, pick.slot)
+            job.n = job.n - pick.count
+            return C_Timer.After(0.25, Step)
         end
         job.tries = (job.tries or 0) + 1
         if locked and job.tries < 15 then return C_Timer.After(0.2, Step) end
