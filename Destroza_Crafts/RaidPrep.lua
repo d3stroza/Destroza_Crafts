@@ -558,7 +558,7 @@ end
 -- Item picker: search + list of a category's items, drop slot for any item
 -------------------------------------------------------------------------------
 local picker
-local PICK_LINES, PICK_H = 14, 22
+local PICK_LINES, PICK_H = 24, 22
 
 local function AddItem(catKey, id, n)
     if not (catKey and id) then return end

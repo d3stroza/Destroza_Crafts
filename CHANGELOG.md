@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.61.2
+- Raid Prep: the "+ Add" item list is longer - 24 items at a time instead of 14 (it still scrolls with the mouse wheel).
+
 ## v1.61.1
 - Raid Prep: Field Repair Bot 74A can be added to the packing list (category Engineering).
 
