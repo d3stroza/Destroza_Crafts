@@ -81,6 +81,9 @@ D.CATS = {
       kinds = { explosive = true } },
     { key = "bandage", col = 2, name = "Bandages",         note = "",                    color = { 0.92, 0.92, 0.86 },
       items = { 14530, 14529, 8545, 8544 }, kinds = { bandage = true } },
+    -- carried, not used up: raid keys and the charm E'ko need
+    { key = "keys",    col = 2, name = "Keys & Charms",    note = "carry 1, not used up", color = { 0.95, 0.80, 0.45 },
+      items = { 16309, 277136, 12384 } },  -- Drakefire Amulet (Onyxia's Lair), Brooch of the Wardens (Vord'anaar Prison, Barrow Deeps), Cache of Mau'ari (joins by itself with a Juju)
 }
 
 -- Items that fill more than one category: counted once (where you added them),
@@ -98,6 +101,11 @@ D.COVERS = {
 -- Entries the tab moved to another category (saved presets follow once)
 D.MOVED = { [9224] = "slaying", [250955] = "slaying", [12217] = "chili", [8956] = "immo",
     [9088] = "resist", [12455] = "resist", [12457] = "resist" }
+
+-- Jujus need the Cache of Mau'ari along: it joins "Keys & Charms" by itself
+D.JUJU_CHARM = 12384
+D.JUJU = { [12450] = true, [12451] = true, [12455] = true, [12457] = true,  -- Flurry, Power, Ember, Chill
+           [12458] = true, [12459] = true, [12460] = true }                 -- Guile, Escape, Might
 
 D.BY_KEY = {}
 for _, c in ipairs(D.CATS) do D.BY_KEY[c.key] = c end

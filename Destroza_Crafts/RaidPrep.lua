@@ -87,10 +87,32 @@ local function Tidy(p)
     end
 end
 
+-- Cache of Mau'ari goes along by itself as soon as any Juju is on the list
+-- (marked auto, so it leaves again with the last Juju; one added by hand stays).
+local function AutoCharm(p)
+    local charm, list = D.JUJU_CHARM, nil
+    if not (charm and D.BY_KEY.keys) then return end
+    local juju, at, atList = false, nil, nil
+    for key, l in pairs(p.cats) do
+        for i, e in ipairs(l) do
+            if D.JUJU[e.id] then juju = true end
+            if e.id == charm then at, atList = i, l end
+        end
+    end
+    if juju and not at then
+        p.cats.keys = p.cats.keys or {}
+        list = p.cats.keys
+        list[#list + 1] = { id = charm, n = 1, auto = true }
+    elseif not juju and at and atList[at].auto then
+        table.remove(atList, at)
+    end
+end
+
 local function Preset()
     local p = db().presets[ActiveName()]
     if type(p.cats) ~= "table" then p.cats = {} end
     Tidy(p)
+    AutoCharm(p)
     return p
 end
 
@@ -407,6 +429,7 @@ function R.Lines(target)
     local preset = target and db().presets[R.PresetFor(target.first)] or Preset()
     if type(preset.cats) ~= "table" then preset.cats = {} end
     Tidy(preset)
+    AutoCharm(preset)
     local function HaveOf(id) if target then return R.TargetHave(target, id) end return Have(id) end
     local function Mats(id)
         local recipe = D.MADE_FROM[id]

@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.62.0
+- Raid Prep: new category "Keys & Charms" (Combat column) for things you carry but don't use up - Drakefire Amulet (Onyxia's Lair), Brooch of the Wardens (Vord'anaar Prison in Barrow Deeps) and Cache of Mau'ari. The Cache is packed by itself as soon as any Juju is on your list (and leaves again with the last Juju unless you added it yourself).
+
 ## v1.61.2
 - Raid Prep: the "+ Add" item list is longer - 24 items at a time instead of 14 (it still scrolls with the mouse wheel).
 
