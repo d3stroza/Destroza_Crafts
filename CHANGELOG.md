@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.62.1
+- Portfolio: the favorite alarm (chat message and raid warning sound when a favorite's price moved since the last AH scan) is now off by default, also for existing setups and profiles. To use it, turn on "Chat message after each AH scan" in the Portfolio sidebar under "Favorite alarm"; the sound has its own switch and is off by default too. The Auction Watch alarm is unchanged.
+
 ## v1.62.0
 - Raid Prep: new category "Keys & Charms" (Combat column) for things you carry but don't use up - Drakefire Amulet (Onyxia's Lair), Brooch of the Wardens (Vord'anaar Prison in Barrow Deeps) and Cache of Mau'ari. The Cache is packed by itself as soon as any Juju is on your list (and leaves again with the last Juju unless you added it yourself).
 

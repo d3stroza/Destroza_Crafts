@@ -107,7 +107,7 @@ local DEFAULTS = {
         showNoBasis = true, showNoPrice = false, showJunk = false,
         sellPct = 15, rebuyPct = 0,
         changeDays = 7,      -- the price change column looks back this many days (1-13)
-        alarm = true, alarmPct = 10, sound = true,
+        chatAlarm = false, alarmSound = false, alarmPct = 10,  -- favorite alarm: opt-in
         liquidGold = true,   -- the gold on the counted characters counts into the value
         countMail = true,    -- items in the mailboxes count as owned (Syndicator)
     },
@@ -408,6 +408,8 @@ f:SetScript("OnEvent", function(_, event, name)
         -- 1.18.0: the Broker tab is gone (Portfolio reads Naowh's Ledger instead)
         Destroza_VendorCraftsDB.broker = nil
         ns.db = Destroza_VendorCraftsDB
+        -- 1.62.1: the favorite alarm is off by default (new keys chatAlarm / alarmSound), drop the old ones
+        ns.db.portfolio.alarm, ns.db.portfolio.sound = nil, nil
         -- Master Chef comes in 5 ranks of 10%: snap older saved values onto a rank.
         ns.db.cookExtra = math.min(50, math.floor((ns.db.cookExtra or 0) / 10 + 0.5) * 10)
         -- Iron Oven safety net: the default went from 5 to 10 crafts (1.17.1);

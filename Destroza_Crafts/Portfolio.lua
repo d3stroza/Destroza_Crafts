@@ -696,7 +696,7 @@ end
 -------------------------------------------------------------------------------
 local function Alert(text)
     print(TAG .. text)
-    if db().sound and PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master") end
+    if db().alarmSound and PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master") end
 end
 
 local function ItemName(id) return C_Item.GetItemNameByID(id) or ("item " .. id) end
@@ -723,7 +723,7 @@ function P.Snapshot(force)
         for id in pairs(o.fav) do
             local p = Market(id)
             local last = o.lastPrice[id]
-            if p and last and last > 0 and o.alarm then
+            if p and last and last > 0 and o.chatAlarm then
                 local ch = (p - last) / last * 100
                 if math.abs(ch) >= (o.alarmPct or 10) then
                     Alert(("%s %s %.0f%% since the last scan: %s -> %s."):format(ItemLink(id),
@@ -1702,17 +1702,17 @@ local function BuildSidebar(side)
         36)
 
     Head("Favorite alarm")
-    Place(W.Check(side, "Alarm after each AH scan", function() return db().alarm end,
-        function(v) db().alarm = v; W.UpdateAll(widgets) end,
-        "After a new Naowh scan: a chat message when a favorite's price moved by the set percent since the scan before."),
+    Place(W.Check(side, "Chat message after each AH scan", function() return db().chatAlarm end,
+        function(v) db().chatAlarm = v; W.UpdateAll(widgets) end,
+        "Off (default): no messages. On: after a new Naowh scan, a chat message when a favorite's price moved by the set percent since the scan before."),
         W.CHECK_ROW)
     Place(W.Slider(side, "Price moved by", 5, 50, 1, function() return db().alarmPct end,
         function(v) db().alarmPct = v end, function(v) return v .. "%" end,
         "Up or down, against the price at the scan before.")
-        :SetActiveWhen(function() return db().alarm end, "Turn on the alarm first."), 36)
-    Place(W.Check(side, "Play a sound", function() return db().sound end,
-        function(v) db().sound = v end, "Raid warning sound with the alarm.")
-        :SetActiveWhen(function() return db().alarm end, "Turn on the alarm first."), W.CHECK_ROW)
+        :SetActiveWhen(function() return db().chatAlarm end, "Turn on the chat message first."), 36)
+    Place(W.Check(side, "Play a sound", function() return db().alarmSound end,
+        function(v) db().alarmSound = v end, "Off by default. Raid warning sound with each of these chat messages.")
+        :SetActiveWhen(function() return db().chatAlarm end, "Turn on the chat message first."), W.CHECK_ROW)
 
     Head("Characters")
     -- one button; the list opens as a popup (with many characters it no
@@ -2091,7 +2091,7 @@ local function BuildList()
         star:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:AddLine("Favorite", 1, 1, 1)
-            GameTooltip:AddLine("Favorites have their own category, can stay on top and get the price alarm.", 0.85, 0.85, 0.85, true)
+            GameTooltip:AddLine("Favorites have their own category, can stay on top and can get a price alarm (off by default).", 0.85, 0.85, 0.85, true)
             GameTooltip:Show()
         end)
         star:SetScript("OnLeave", GameTooltip_Hide)
