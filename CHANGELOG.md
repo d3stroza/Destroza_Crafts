@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.64.1
+- Raid Prep, its mini view and the "on twinks / mail" hint on Transmutes only count characters of the server and faction you are on - nothing can be mailed or fetched across servers. A character picked in the mini view on one server is ignored on the other and is back when you return.
+
 ## v1.64.0
 - Portfolio: one server (and faction) at a time. Characters, gold, purchases and sales, prices, value history, held times and favorite prices of e.g. your PvE and PvP characters no longer mix.
 - Portfolio: new server dropdown at the top (shown when you have characters on more than one server). It always starts with the server you are on; pick another one to look at it with the prices of your last scan there. After a character switch it is back on the current server.

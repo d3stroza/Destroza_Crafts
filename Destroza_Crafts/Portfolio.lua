@@ -331,10 +331,12 @@ end
 -- characters of every server.
 local function BuildInventory(excluded, withMail, sid)
     local invFull
-    local perServer = {}
-    local function Mine(at)
+    local perServer, away = {}, {}
+    local function Mine(at, key)
         perServer[at] = (perServer[at] or 0) + 1
-        return not sid or at == sid
+        if not sid or at == sid then return true end
+        away[key] = true          -- a character of another server
+        return false
     end
     local items, chars = {}, {}
     local euiDB = _G.EllesmereUIBagsInventoryDB
@@ -347,7 +349,7 @@ local function BuildInventory(excluded, withMail, sid)
         for _, key in ipairs(synChars) do
             local c = syn.GetByCharacterFullName(key)
             local d = type(c) == "table" and c.details
-            if d and Mine(at[key]) then
+            if d and Mine(at[key], key) then
                 chars[key] = { name = d.character or key:match("^[^-]+"), full = key, class = d.className,
                     money = tonumber(c.money) }
                 if not excluded[key] then
@@ -399,7 +401,7 @@ local function BuildInventory(excluded, withMail, sid)
         invFull = true
     elseif type(euiDB) == "table" and type(euiDB.chars) == "table" then
         for guid, c in pairs(euiDB.chars) do
-            if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") and Mine(SidOfGuid(guid)) then
+            if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") and Mine(SidOfGuid(guid), guid) then
                 chars[guid] = { name = c.name and (c.name:match("^(%S+)") or c.name), full = c.name, class = c.class,
                     bankT = c.bankTime, money = tonumber(c.money) }
                 if not excluded[guid] then
@@ -435,7 +437,7 @@ local function BuildInventory(excluded, withMail, sid)
                 local at = byNK[realm]
                 if not at then at = realm; Srv(at).nk = realm end
                 for name, c in pairs(list) do
-                    if type(c) == "table" and Mine(at) then
+                    if type(c) == "table" and Mine(at, "naowh:" .. realm .. ":" .. name) then
                         local key = "naowh:" .. realm .. ":" .. name
                         chars[key] = { name = name, full = name, class = c.class, money = tonumber(c.money),
                             me = (list == here and name == mine) or nil }
@@ -457,7 +459,7 @@ local function BuildInventory(excluded, withMail, sid)
         -- no Syndicator, EllesmereUI Bags or Naowh Alt Item Counts: only what this character carries
         invFull = false
         local guid = UnitGUID("player") or "me"
-        Mine(HomeSid())
+        Mine(HomeSid(), guid)
         chars[guid] = { name = UnitName("player"), class = select(2, UnitClass("player")) }
         local GetSlots, GetInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
         for bag = 0, NUM_BAG_SLOTS or 4 do
@@ -467,7 +469,7 @@ local function BuildInventory(excluded, withMail, sid)
             end
         end
     end
-    return { items = items, chars = chars, servers = perServer }, invFull
+    return { items = items, chars = chars, servers = perServer, away = away }, invFull
 end
 
 local function Inventory()
@@ -489,18 +491,24 @@ local function ClassColored(c, text)
     return col and ("|c" .. (col.colorStr or "ffffffff") .. text .. "|r") or text
 end
 
--- For other tabs (Raid Prep): how many of an item all your characters hold
--- (bags, bank and mailbox), every character counted. nil = no Syndicator / EllesmereUI / Naowh data.
+-- For other tabs (Raid Prep): how many of an item all your characters on
+-- this server and faction hold (bags, bank and mailbox). nil = no Syndicator / EllesmereUI / Naowh data.
 local accInv, accFull, accT
 function ns.AccountCount(id)
     local now = GetTime()
     if not (accInv and accT and now - accT < 2) then
-        accInv, accFull = BuildInventory({}, true)
+        accInv, accFull = BuildInventory({}, true, HomeSid() ~= "?" and HomeSid() or nil)
         accT = now
     end
     if not accFull then return nil end
     local e = accInv.items[id]
     return e and e.n or 0
+end
+
+-- A character of another server (nothing can be mailed to or fetched from it)?
+function ns.AccountAway(key)
+    ns.AccountCount(6948)
+    return accInv.away[key] or false
 end
 
 -- Who holds it: { { name = coloured name, n, bags, bank, mail }, ... } most first.
@@ -565,7 +573,7 @@ function ns.AccountTooltip(tt, id, spacer)
     if spacer then tt:AddLine(" ") end
     local total = 0
     for _, p in ipairs(per) do total = total + p.n end
-    tt:AddDoubleLine("On your account", total .. "  |cff888888(bags, banks, mail)|r", 1, 0.82, 0, 1, 1, 1)
+    tt:AddDoubleLine("On your characters here", total .. "  |cff888888(bags, banks, mail)|r", 1, 0.82, 0, 1, 1, 1)
     for i = 1, math.min(8, #per) do
         local p = per[i]
         local parts = {}

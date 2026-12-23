@@ -34,6 +34,8 @@ local function db() return R.DB() end
 local function Target()
     local t = R.DB().miniTarget
     if type(t) ~= "table" or not t.key then return nil end
+    -- picked on another server: kept for there, here it is this character's list
+    if ns.AccountAway and ns.AccountAway(t.key) then return nil end
     local me = UnitName("player")
     if me and t.first and me:lower() == tostring(t.first):lower() then return nil end
     return t
