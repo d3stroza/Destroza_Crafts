@@ -78,7 +78,7 @@ local function Chance(skill, c)
     else
         base = (c.grey - skill) / (c.grey - c.yellow)
     end
-    return math.min(1, base * (1 + OVERTIME_PER_RANK * db().overtime))
+    return math.min(1, base * (1 + OVERTIME_PER_RANK * ns.Legacy.Get("overtime")))
 end
 
 local pending = 0
@@ -94,7 +94,7 @@ end
 -- What one craft's result is worth: the best of the ticked ways to sell it.
 local function ReturnValue(itemID, made, profID)
     local s = db()
-    if profID == 185 and (ns.db.cookExtra or 0) > 0 then made = made + ns.db.cookExtra / 100 end
+    if profID == 185 then made = made + ns.Legacy.Get("cookExtra") / 100 end
     local unit = { yield = made, fb = 0, fbHow = nil }
     if not itemID or not (s.sellVendor or s.sellDE or s.sellAH) then return 0, nil, unit end
     -- Per single result: the fallback (vendor / disenchant) and the AH value.
@@ -1714,6 +1714,7 @@ end
 -- deliberate route actions plan right away
 local function Replan() Refresh(true) end
 SU.Refresh = Refresh
+function SU.QueueRefresh() if page and page:IsShown() then return SU.SettingChanged() end end
 SU.Replan = Replan
 
 -- Compute the route without the window (the Tracker uses this too).
@@ -1752,6 +1753,7 @@ local function QueueRefresh()
     queued = true
     C_Timer.After(0.15, function() queued = false; Refresh() end)
 end
+SU.SettingChanged = QueueRefresh
 
 -- Item data arriving (vendor prices of results): recalculate, at most every 2 s.
 local itemWait = CreateFrame("Frame")
@@ -1983,6 +1985,11 @@ local function BuildSidebar(side, area)
                 QueueRefresh()
             end, tip), 19)
     end
+    local function Legacy(label, key, minV, maxV, step, fmt, tip, icon, edit)
+        y = y - 2
+        Place(ns.Legacy.Bind(W.Slider(side, label, minV, maxV, step, function() return ns.Legacy.Get(key) end,
+            function(v) ns.Legacy.Set(key, v); QueueRefresh() end, fmt, tip, icon, edit), key), 34)
+    end
     local function Slider(label, key, minV, maxV, step, fmt, tip, icon, shared, edit)
         local store = shared and function() return ns.db end or db
         y = y - 2
@@ -2114,15 +2121,16 @@ local function BuildSidebar(side, area)
     Slider("Min skill-up chance", "minChance", 0, 100, 5, function(v) return v .. "%" end,
         "Skip a craft once its chance of a skill point falls below this.")
     AdvHead("Legacy talents")
-    Slider("Working Overtime", "overtime", 0, 5, 1, function(v) return ("Rank %d/5"):format(v) end,
+    Place(ns.Legacy.Button(side, SIDEBAR_W - 20), 30)
+    Legacy("Working Overtime", "overtime", 0, 5, 1, function(v) return ("Rank %d/5"):format(v) end,
         "Legacy talent: +4% skill-up chance per rank (rank 5 = x1.2, up to 100%).",
-        SpellIcon(1225451, "Interface\\Icons\\INV_Misc_PocketWatch_01"), nil, W.EditRank(1))
-    Slider("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
+        SpellIcon(1225451, "Interface\\Icons\\INV_Misc_PocketWatch_01"), W.EditRank(1))
+    Legacy("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
         "Legacy talent: merchant reagents cost less. Same setting as on the Profit Crafts tab.",
-        SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), true, W.EditRank(5))
-    Slider("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
+        SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), W.EditRank(5))
+    Legacy("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
         "Legacy talent: extra cooking results, so cooked food returns more when sold. Same setting as on the Profit Crafts tab.",
-        SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), true, W.EditRank(10))
+        SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), W.EditRank(10))
     for i = advStart, #widgets do adv[#adv + 1] = widgets[i] end
     local yFull = y
 

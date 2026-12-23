@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.65.0
+- Legacy talents are read from the character you are on: Master Chef, Bartering, Working Overtime, Diplomat and Frequent Flier. The ranks follow a respec and a character switch by themselves; the sliders show them greyed out.
+- New button above the Legacy sliders (Profit Crafts, Skill-Up Crafts and Writs): "Automatic: this character" or "Set by hand". By hand, your slider values count as before, on all characters. They are kept while Automatic is on.
+- If the game doesn't answer for a talent, its slider counts and stays editable.
+- Profit Crafts: Master Chef and Bartering moved to their own "Legacy talents" section under Advanced.
+
 ## v1.64.1
 - Raid Prep, its mini view and the "on twinks / mail" hint on Transmutes only count characters of the server and faction you are on - nothing can be mailed or fetched across servers. A character picked in the mini view on one server is ignored on the other and is back when you return.
 

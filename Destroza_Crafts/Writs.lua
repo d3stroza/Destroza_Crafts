@@ -262,7 +262,7 @@ end
 
 function WR.Invalidate() writs = nil end
 
-local function Diplomat() return 1 + (db().diplomat or 0) * 0.02 end
+local function Diplomat() return 1 + ns.Legacy.Get("diplomat") * 0.02 end
 
 function WR.Rep(info)
     -- only a hand-in after the patch tells the new value; older ones (and
@@ -509,11 +509,7 @@ local function PlayerWorld()
 end
 
 -- Frequent Flier (Legacy talent): flights 20% faster and half price.
-local FREQUENT_FLIER = 1225490
-function WR.FrequentFlier()
-    if IsPlayerSpell and IsPlayerSpell(FREQUENT_FLIER) then return true end
-    return (db().frequentFlier or 0) > 0
-end
+function WR.FrequentFlier() return ns.Legacy.Get("frequentFlier") > 0 end
 local function FlightSpeed() return WR.FrequentFlier() and 1.2 or 1 end
 
 -- What the flights to one stop cost (your estimate; Frequent Flier halves it).

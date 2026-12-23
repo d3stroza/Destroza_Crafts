@@ -479,7 +479,7 @@ local lastSig, lastCalcAt = nil, 0
 local function InputSig()
     local nf = ns.Naowh()
     local scan = nf and nf.AuctionScanTime and nf.AuctionScanTime() or 0
-    local parts = { scan, ns.BagGen and ns.BagGen() or 0, ns.FreeBagSlots() }
+    local parts = { scan, ns.Legacy.Sig(), ns.BagGen and ns.BagGen() or 0, ns.FreeBagSlots() }
     local skills = ns.ReadSkills()
     for id, rank in pairs(skills) do parts[#parts + 1] = id .. "=" .. rank end
     for id, on in pairs(ns.cdb.profs or {}) do if on then parts[#parts + 1] = "p" .. id end end
@@ -634,7 +634,7 @@ local function RowTooltip(line)
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine("Reagent cost", ns.Money(row.cost), 1, 1, 1, 1, 1, 1)
     local mult = (row.made > 1 and (" (x" .. row.made .. ")") or "")
-    if row.bonus > 0 then mult = mult .. (" |cffbbbbbb+%d%% Master Chef|r"):format(ns.db.cookExtra) end
+    if row.bonus > 0 then mult = mult .. (" |cffbbbbbb+%d%% Master Chef|r"):format(ns.Legacy.Get("cookExtra")) end
     local isAH = row.saleFrom == "ah"
     if row.vendorSale then
         local v = row.saleFrom == "vendor" and 1 or 0.6
@@ -953,6 +953,11 @@ local function BuildSidebar(side, area)
         Place(w, 34)
         return w
     end
+    local function Legacy(label, key, minV, maxV, step, fmt, tip, icon, edit)
+        y = y - 2
+        Place(ns.Legacy.Bind(W.Slider(side, label, minV, maxV, step, function() return ns.Legacy.Get(key) end,
+            function(v) ns.Legacy.Set(key, v); ns.QueueRefresh() end, fmt, tip, icon, edit), key), 34)
+    end
     -- Legacy talent icons, read from their spells (fallbacks if the client has none)
     local function SpellIcon(spellID, fallback)
         local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
@@ -1041,9 +1046,6 @@ local function BuildSidebar(side, area)
         "Hide crafts that earn less than this per craft. 0 = no limit.", nil, W.EditMoney)
     Slider("Min ROI", "minROI", 0, 300, 5, function(v) return v .. "%" end,
         "Hide crafts whose profit is less than this percentage of the reagent cost. 0% = no limit.")
-    Slider("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
-        "Your chance for an extra result on cooking recipes from the Legacy talent Master Chef (10% per rank, 50% at rank 5). Cooking crafts count with the average extra: 10% = 1.1 results per craft.",
-        SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), W.EditRank(10))
     do
         local get, set = Setting("stirringRod")
         local _, rodIcon = ns.ItemQuick(ns.STIRRING_ROD)
@@ -1054,9 +1056,6 @@ local function BuildSidebar(side, area)
         w:SetActiveWhen(ns.HasWandUser,
             "Inactive: none of your characters can use wands (Mage, Priest, Warlock). A character counts after it logged in once with this addon.")
     end
-    Slider("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
-        "Legacy talent Bartering: less gold for merchant items (rank 2 = 10%). Merchant items are priced from their base price, then this and Faction discount come off.",
-        SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), W.EditRank(5))
     Slider("Faction discount", "factionDiscount", 0, 10, 10, function(v) return v > 0 and "Honored  (10%)" or "none" end,
         "Reputation discount at the merchant you buy reagents from: Honored with that merchant's faction = 10%.",
         "Interface\\Icons\\INV_Misc_Note_02")
@@ -1064,6 +1063,14 @@ local function BuildSidebar(side, area)
         "Sell results on the AH: the result's auction price only counts when your newest scan saw at least this many listings of it. Also for what you loot from Target Dummies.")
         :SetActiveWhen(function() return ns.db.sellAH or ns.db.sellDummy end,
             "Inactive: only matters with Sell results on the AH or Loot Target Dummies.")
+    AdvHead("Legacy talents")
+    Place(ns.Legacy.Button(side, SIDEBAR_W - 20), 30)
+    Legacy("Master Chef", "cookExtra", 0, 50, 10, function(v) return ("Rank %d/5  (%d%%)"):format(v / 10, v) end,
+        "Your chance for an extra result on cooking recipes from the Legacy talent Master Chef (10% per rank, 50% at rank 5). Cooking crafts count with the average extra: 10% = 1.1 results per craft.",
+        SpellIcon(1225457, "Interface\\Icons\\INV_Misc_Food_15"), W.EditRank(10))
+    Legacy("Bartering", "vendorDiscount", 0, 10, 5, function(v) return ("Rank %d/2  (%d%%)"):format(v / 5, v) end,
+        "Legacy talent Bartering: less gold for merchant items (rank 2 = 10%). Merchant items are priced from their base price, then this and Faction discount come off.",
+        SpellIcon(1225459, "Interface\\Icons\\INV_Misc_Coin_02"), W.EditRank(5))
     AdvHead("Other")
     Slider("Warn if AH scan is older", "scanWarnHours", 1, 72, 1, function(v) return v .. " h" end,
         "The scan age at the bottom turns yellow when the scan is older than 1 h and red past this age.")

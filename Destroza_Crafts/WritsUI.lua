@@ -715,16 +715,15 @@ local function BuildSidebar(side)
     local function SpellIcon(id, fallback)
         return C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id) or fallback
     end
-    Place(W.Slider(host, "Diplomat", 0, 5, 1, function() return db().diplomat end,
-        function(v) db().diplomat = v end, function(v) return ("Rank %d/5  (+%d%%)"):format(v, v * 2) end,
+    Place(ns.Legacy.Button(host, SIDEBAR_W - 20), 30)
+    Place(ns.Legacy.Bind(W.Slider(host, "Diplomat", 0, 5, 1, function() return ns.Legacy.Get("diplomat") end,
+        function(v) ns.Legacy.Set("diplomat", v) end, function(v) return ("Rank %d/5  (+%d%%)"):format(v, v * 2) end,
         "Legacy talent: +2% reputation per rank - raises the rep of every writ.",
-        SpellIcon(1225485, "Interface\\Icons\\INV_Misc_Note_02"), nil, W.EditRank(1)), 34)
-    Place(W.Slider(host, "Frequent Flier", 0, 1, 1, function()
-            return (IsPlayerSpell and IsPlayerSpell(1225490)) and 1 or db().frequentFlier
-        end,
-        function(v) db().frequentFlier = v end, function(v) return ("Rank %d/1"):format(v) end,
-        "Legacy talent: flights 20% faster and 50% cheaper. Shortens the route times and halves the flight costs. Found on this character automatically once learned.",
-        SpellIcon(1225490, "Interface\\Icons\\Ability_Mount_Wyvern_01"), nil, W.EditRank(1)), 34)
+        SpellIcon(1225485, "Interface\\Icons\\INV_Misc_Note_02"), W.EditRank(1)), "diplomat"), 34)
+    Place(ns.Legacy.Bind(W.Slider(host, "Frequent Flier", 0, 1, 1, function() return ns.Legacy.Get("frequentFlier") end,
+        function(v) ns.Legacy.Set("frequentFlier", v) end, function(v) return ("Rank %d/1"):format(v) end,
+        "Legacy talent: flights 20% faster and 50% cheaper. Shortens the route times and halves the flight costs.",
+        SpellIcon(1225490, "Interface\\Icons\\Ability_Mount_Wyvern_01"), W.EditRank(1)), "frequentFlier"), 34)
 
     Head("Route")
     local rb = W.Button(host, "Route window", SIDEBAR_W - 20, 22, function() route.Toggle() end,

@@ -135,7 +135,7 @@ local function LookupPrice(itemID, db)
         local sell = select(11, C_Item.GetItemInfo(itemID))
         if not base and sell and sell > 0 then base = sell * 4 end
         base = math.max(base or 0, vendor)
-        local factor = (1 - (db.vendorDiscount or 0) / 100) * (1 - (db.factionDiscount or 0) / 100)
+        local factor = (1 - ns.Legacy.Get("vendorDiscount") / 100) * (1 - (db.factionDiscount or 0) / 100)
         vendor = math.floor(base * factor + 0.5)
     end
     local unlimited = V and V.IsVendorItem and V.IsVendorItem(itemID) and true or false
@@ -263,7 +263,7 @@ local function Build(prof, r, reagents, db)
     row.name, row.link, row.quality, row.icon = name, link, quality, icon
     -- Master Chef: each cooking craft has a chance at one extra result, so on
     -- average a craft yields made + chance (the expected value).
-    row.bonus = (prof.id == 185 and db.cookExtra > 0) and (db.cookExtra / 100) or 0
+    row.bonus = prof.id == 185 and ns.Legacy.Get("cookExtra") / 100 or 0
     row.yield = made + row.bonus
     -- The ways to sell that are ticked: vendor, disenchant, AH - the best counts.
     row.vendorSale = (db.sellVendor ~= false) and sell and math.floor(sell * row.yield + 0.5) or nil

@@ -40,6 +40,7 @@ local DEFAULTS = {
     minListed = 5,           -- auction listings a reagent needs
     scanWarnHours = 24,
     planMinutes = 60,        -- the "In X min" column: crafting time you plan for
+    legacyAuto = true,       -- Legacy talents: this character's ranks (Legacy.lua); false = the slider values
     cookExtra = 0,
     ovenBuffer = 10,         -- Queue Iron Oven 15 min: crafts kept back so you have time to start
     ahTop3On = false,        -- Top 3 crafts panel at the auction house (account-wide, off by default)
@@ -406,7 +407,7 @@ f:SetScript("OnEvent", function(_, event, name)
             id = "vendorcrafts", title = "Destroza Crafts", addon = ADDON,
             keys = { "showAllProfs", "showCrafter", "countAlts", "learnedOnly", "favoritesOnly", "favoritesFirst", "skillOnly", "vendorOnly",
                 "hideLoss", "hideUnpriced", "useAH", "sellVendor", "sellDE", "sellDummy", "sellAH", "sellMinListed", "minProfit", "minROI", "minListed", "scanWarnHours",
-                "planMinutes", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
+                "planMinutes", "legacyAuto", "cookExtra", "stirringRod", "ovenBuffer", "vendorDiscount", "factionDiscount", "craftsPerClick",
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength", "tm.ignore",
