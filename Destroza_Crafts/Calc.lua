@@ -180,8 +180,7 @@ end
 
 -- The result's auction price (cheapest listing in your newest scan), or nil
 -- when it isn't on the AH now or has fewer listings than the setting asks for.
-local function AHSellPrice(itemID, db)
-    if not db.sellAH then return nil end
+local function AHNow(itemID, db)
     local nf = ns.Naowh()
     if not (nf and nf.AuctionPrice) then return nil end
     local ah, at = nf.AuctionPrice(itemID)
@@ -191,6 +190,19 @@ local function AHSellPrice(itemID, db)
     if listed == 0 or (type(at) == "number" and type(newest) == "number" and at < newest - 60) then return nil end
     if type(listed) == "number" and listed < (db.sellMinListed or 0) then return nil, listed end
     return ah, listed
+end
+local function AHSellPrice(itemID, db)
+    if not db.sellAH then return nil end
+    return AHNow(itemID, db)
+end
+
+-- What one looted piece brings: its auction price after the cut or its vendor
+-- price, whichever is more; nil when it has neither.
+local function LootWorth(itemID)
+    local ah = AHNow(itemID, ns.db)
+    local sell = select(11, C_Item.GetItemInfo(itemID))
+    local best = math.max(ah and ah * (1 - AH_CUT) or 0, sell or 0)
+    return best > 0 and best or nil
 end
 
 local function ReagentPrice(itemID, db)
@@ -274,6 +286,15 @@ local function Build(prof, r, reagents, db)
             row.sale, row.saleFrom = row.ahSale, "ah"
         end
     end
+    -- Target Dummies: place them and loot what is left (average loot).
+    local dummy = db.sellDummy and ns.DummyLoot(r.item, LootWorth)
+    if dummy then
+        row.dummy = dummy
+        row.dummySale = math.floor(dummy.value * row.yield + 0.5)
+        if not row.sale or row.dummySale > row.sale then
+            row.sale, row.saleFrom = row.dummySale, "dummy"
+        end
+    end
     if row.sale and not row.missing then
         row.profit = row.sale - row.cost
         row.roi = row.cost > 0 and (row.profit / row.cost * 100) or nil
@@ -286,6 +307,8 @@ local function Build(prof, r, reagents, db)
         row.cast = row.cast / ns.ROD_SPEED
         row.rod = true
     end
+    -- Placing dummies: one per cooldown, crafting fits in between.
+    if row.saleFrom == "dummy" then row.cast = math.max(row.cast or 0, ns.DUMMY_CD * row.made) end
     if row.profit and row.cast then row.gph = row.profit * 3600 / row.cast end
     if row.profit and row.times and row.times ~= INF then row.total = row.profit * row.times end
     -- In the planned time: as many crafts as the time allows, or the AH supply,
@@ -466,8 +489,7 @@ local function BagValue(row)
     local lv = ns.LiveOf and ns.LiveOf(row)
     if lv then row.bagProfit, row.bagCrafts = lv.profit, lv.n return end
     if not row.profit then row.bagProfit, row.bagCrafts = nil, nil return end
-    local cap = (row.times and row.times ~= INF) and math.min(row.times, ns.MAX_CRAFTS) or ns.MAX_CRAFTS
-    local n = ns.CraftsThatFit(row, cap)
+    local n = ns.CraftsThatFit(row, ns.CraftCap(row))
     row.bagCrafts, row.bagProfit = n, row.profit * n
 end
 
@@ -669,6 +691,18 @@ pcall(bagWatch.RegisterEvent, bagWatch, "BAG_CONTAINER_UPDATE")
 bagWatch:SetScript("OnEvent", function() fitGen = fitGen + 1 end)
 function ns.ForgetBagFits() fitGen = fitGen + 1 end
 function ns.BagGen() return fitGen end
+
+-- The most crafts "bags full" may mean: the AH supply, Naowh's limit, and for
+-- dummies you place yourself only what their cooldown allows in the planned
+-- time (a bag full of them would take many hours).
+function ns.CraftCap(row)
+    local cap = ns.MAX_CRAFTS
+    if row.times and row.times ~= INF then cap = math.min(cap, row.times) end
+    if row.saleFrom == "dummy" and row.cast then
+        cap = math.min(cap, math.floor((ns.db.planMinutes or 60) * 60 / row.cast))
+    end
+    return cap
+end
 
 function ns.CraftsThatFit(row, wanted)
     local free = math.max(0, ns.FreeBagSlots() - ns.KEEP_FREE)

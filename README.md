@@ -2,7 +2,7 @@
 
 Profession helper for **WoW Forever** in EllesmereUI style, opened via the minimap button.
 
-- **Profit Crafts** – which crafts make a profit sold to a vendor, disenchanted or on the AH (profit per craft, within your crafting time and for full bags), with a live check of actual AH listings and a warning for suspiciously cheap single listings
+- **Profit Crafts** – which crafts make a profit sold to a vendor, disenchanted, on the AH, or placed and looted for Fused Wiring (Target Dummies) (profit per craft, within your crafting time and for full bags), with a live check of actual AH listings and a warning for suspiciously cheap single listings
 - **Skill-Up Crafts** – the cheapest way to level your profession
 - **Transmutes**, **Portfolio** (value, gains and losses of everything you own, from Naowh's Ledger) and **Writs**
 - **Raid Prep** – a packing list for raid consumables with presets: one coloured block per buff category (flask, each elixir type, food, weapon buffs, Blasted Lands, potions, engineering, ...), what's in your bags, and what a raid night costs at Naowh's market price

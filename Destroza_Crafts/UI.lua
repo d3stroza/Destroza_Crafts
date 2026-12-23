@@ -27,7 +27,7 @@ local COL_TIPS = {
     skill = "Skill the recipe needs. Red: above your current skill.",
     cost = "Reagents at the cheaper of merchant price and the last auction scan.",
     sale = "What the result sells for (x how many one craft makes): vendor price, or with Sell results on the AH the auction price after the 5% cut when that pays more.",
-    profit = "Sale minus reagent cost, per craft. An orange AH in front: the result is counted as sold on the auction house.",
+    profit = "Sale minus reagent cost, per craft. An orange AH in front: the result is counted as sold on the auction house. A green TD: a Target Dummy, placed and looted (average).",
     roi = "Profit as a percentage of the reagent cost.",
     cast = "Time per craft: the recipe's cast time only.",
     gph = "Profit per hour if you only cast this recipe (cast time only).",
@@ -115,8 +115,7 @@ local function FullBags(row)
     local lv = ns.LiveOf(row)
     if lv then return lv.profit, lv.n end
     if not row.profit or row.profit <= 0 then return 0, 0 end
-    local cap = (row.times and row.times ~= INF) and math.min(row.times, ns.MAX_CRAFTS) or ns.MAX_CRAFTS
-    local n = ns.CraftsThatFit(row, cap)
+    local n = ns.CraftsThatFit(row, ns.CraftCap(row))
     return row.profit * n, n
 end
 
@@ -347,7 +346,8 @@ local function Paint()
             if not have or have < row.skill then c.skill:SetTextColor(1, 0.35, 0.35) else c.skill:SetTextColor(1, 1, 1) end
             local tint = row.isLive and "66ccff" or nil   -- live numbers in blue
             local mark = Suspect(row) and SUSPECT_MARK or (row.isLive and LIVE_MARK or "")
-            local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or (row.saleFrom == "disenchant" and "|cffb57edcDE|r " or "")
+            local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or (row.saleFrom == "disenchant" and "|cffb57edcDE|r ")
+                or (row.saleFrom == "dummy" and "|cff7fd4a0TD|r ") or ""
             c.profit:SetText(row.missing and "|cffff5050?|r" or row.profit and (mark .. ahTag .. ns.Money(row.profit, true, tint)) or "|cff777777-|r")
             if row.bagProfit then
                 c.bags:SetText(mark .. ("|cffbbbbbb%dx|r "):format(row.bagCrafts or 0) .. ns.Money(math.floor(row.bagProfit + 0.5), nil, tint))
@@ -564,6 +564,27 @@ ns.WatchInputs = WatchInputs
 -------------------------------------------------------------------------------
 -- Row tooltip
 -------------------------------------------------------------------------------
+-- Target Dummies: the average loot, the Fused Wiring chance it is worked out
+-- with, and the chance a dummy needs to pay for its reagents.
+local function DummyTooltip(row, mult)
+    local d, used = row.dummy, row.saleFrom == "dummy"
+    local v = used and 1 or 0.6
+    GameTooltip:AddDoubleLine("Placed and looted" .. (row.vendorSale and "" or mult) .. " |cffbbbbbb(average, AH prices after cut)|r",
+        ns.Money(row.dummySale), v, v, v, v, v, v)
+    GameTooltip:AddDoubleLine("   Fused Wiring chance", ("%.0f%% %s"):format(d.rate * 100,
+        d.own and ("|cff40ff40(your %d dummies)|r"):format(d.n) or "|cffff9933(estimate)|r"), 0.8, 0.8, 0.8, 1, 1, 1)
+    if d.own then
+        GameTooltip:AddDoubleLine("   Other loot per dummy", ns.Money(math.floor(d.other + 0.5)), 0.8, 0.8, 0.8, 1, 1, 1)
+    else
+        GameTooltip:AddDoubleLine("   Your own dummies", ("%d of %d until your loot counts"):format(d.n, ns.DUMMY_NEED),
+            0.8, 0.8, 0.8, 1, 1, 1)
+    end
+    if not row.missing then
+        local need = math.max(0, (row.cost / row.made - d.other) / d.wiring * 100)
+        GameTooltip:AddDoubleLine("   Chance needed to break even", ("%.0f%%"):format(need), 0.8, 0.8, 0.8, 1, 1, 1)
+    end
+end
+
 local function RowTooltip(line)
     local row = line.data
     if not row then return end
@@ -632,11 +653,14 @@ local function RowTooltip(line)
     elseif ns.db.sellAH and row.ahListed then
         GameTooltip:AddDoubleLine("AH sale", ("only %d listed - not counted"):format(row.ahListed), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
     end
+    if row.dummy then DummyTooltip(row, mult) end
     if isAH then
         GameTooltip:AddLine("Counted as sold on the AH - selling takes time, and many at once push the price down.", 1, 0.6, 0.2, true)
     end
     GameTooltip:AddDoubleLine("Profit per craft", row.profit and ns.Money(row.profit, true) or "-", 1, 1, 1, 1, 1, 1)
-    if row.cast then
+    if row.cast and row.saleFrom == "dummy" then
+        GameTooltip:AddDoubleLine("Time per dummy", "2 min (cooldown, at most 30 per hour)", 1, 1, 1, 1, 1, 1)
+    elseif row.cast then
         GameTooltip:AddDoubleLine("Time per craft", ("%.1f sec (cast time%s)"):format(row.cast,
             row.rod and ", |cffbbbbbbStirring Rod|r" or ""), 1, 1, 1, 1, 1, 1)
     end
@@ -691,8 +715,8 @@ end
 -- supply limit) or as the AH supply allows (AddToShopping then keeps it to
 -- what fits, with Respect free bag space on).
 local function FullCount(row)
-    if row.times == INF or not row.times then return ns.CraftsThatFit(row, ns.MAX_CRAFTS) end
-    return math.min(row.times, ns.MAX_CRAFTS)
+    if row.times == INF or not row.times then return ns.CraftsThatFit(row, ns.CraftCap(row)) end
+    return ns.CraftCap(row)
 end
 
 -- Crafts in a fixed time (30 min: the AFK limit; 15 min: an Iron Oven or a
@@ -866,6 +890,12 @@ local function RowClick(line, button, fresh)
             end, tip = "Ignored recipes leave the list, the top pick and the auction house top 3. Recipes > Show ignored recipes lists them again." },
             { text = "Link in chat", disabled = not row.link, func = function() ChatEdit_InsertLink(row.link) end },
         }) do items[#items + 1] = it end
+        if ns.IsDummy(row.item) then
+            local st = ns.DummyStats(row.item)
+            items[#items + 1] = { text = ("Reset my dummy loot count (%d)"):format(st and st.n or 0), disabled = not st,
+                func = function() ns.ResetDummyStats(row.item); ns.QueueRefresh("dummy count reset") end,
+                tip = "Forgets the loot counted for this kind of dummy, on all your characters. The estimate is used again until enough new ones are counted." }
+        end
         W.OpenMenu(row.name or "?", items)
     end
 end
@@ -973,6 +1003,7 @@ local function BuildSidebar(side, area)
             "Inactive: Merchant reagents only is on, so no reagent comes from the AH.")
     Check("Sell results to a vendor", "sellVendor", "Count the result's vendor price.")
     Check("Disenchant results", "sellDE", "Count what disenchanting the result gives (expected dust/essences at AH prices after the 5% cut, from Naowh's tables; needs an enchanter). Rows that pay most disenchanted show a purple DE before the profit.")
+    Check("Loot Target Dummies", "sellDummy", "Count what a Target Dummy gives on average when you place it and loot it: Fused Wiring at its auction price after the 5% cut. The drop chance starts as an estimate (15% / 25% / 35%); your own dummies are counted, and after 50 of a kind your real loot is used, other parts included. A dummy you place and don't loot within 10 minutes counts as empty. One dummy per 2 min cooldown. Rows that pay most this way show a green TD before the profit.")
     Check("Sell results on the AH", "sellAH", "Count the result's auction price (after the 5% cut). Of all ticked ways the one that pays most counts. Rows sold on the AH show an orange AH before the profit.")
     ns.sellAHCheck = widgets[#widgets]
     Check("Hide unprofitable crafts", "hideLoss", "Hide crafts whose sale pays less than the reagents cost.")
@@ -1030,8 +1061,9 @@ local function BuildSidebar(side, area)
         "Reputation discount at the merchant you buy reagents from: Honored with that merchant's faction = 10%.",
         "Interface\\Icons\\INV_Misc_Note_02")
     Slider("AH sale: min listings", "sellMinListed", 0, 50, 1, function(v) return v .. " listed" end,
-        "Sell results on the AH: the result's auction price only counts when your newest scan saw at least this many listings of it.")
-        :SetActiveWhen(function() return ns.db.sellAH end, "Inactive: only matters with Sell results on the AH.")
+        "Sell results on the AH: the result's auction price only counts when your newest scan saw at least this many listings of it. Also for what you loot from Target Dummies.")
+        :SetActiveWhen(function() return ns.db.sellAH or ns.db.sellDummy end,
+            "Inactive: only matters with Sell results on the AH or Loot Target Dummies.")
     AdvHead("Other")
     Slider("Warn if AH scan is older", "scanWarnHours", 1, 72, 1, function(v) return v .. " h" end,
         "The scan age at the bottom turns yellow when the scan is older than 1 h and red past this age.")

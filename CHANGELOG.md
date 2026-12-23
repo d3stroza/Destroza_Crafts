@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.63.0
+- Profit Crafts: Target Dummies (basic, Advanced, Masterwork) as a way to earn gold. New switch "Loot Target Dummies" (on): a dummy counts with what looting it gives on average - Fused Wiring at its AH price after the 5% cut. Rows that pay most this way show a green TD before the profit.
+- The Fused Wiring chance starts as an estimate (15% / 25% / 35%), because Wowhead has no reliable Forever numbers yet. The addon counts your own dummies (all characters of the account); after 50 of a kind it uses your real loot instead, other parts included. The row tooltip shows the chance used, your progress and the chance needed to break even. Click a dummy's row to reset its count.
+- Dummies are planned with their 2 min cooldown: "Profit in X min" and "Bags full" never count more than you can place in your crafting time.
+
 ## v1.62.1
 - Portfolio: the favorite alarm (chat message and raid warning sound when a favorite's price moved since the last AH scan) is now off by default, also for existing setups and profiles. To use it, turn on "Chat message after each AH scan" in the Portfolio sidebar under "Favorite alarm"; the sound has its own switch and is off by default too. The Auction Watch alarm is unchanged.
 
