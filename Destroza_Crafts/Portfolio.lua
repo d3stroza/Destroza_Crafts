@@ -12,6 +12,8 @@
 --  * Value now: Naowh market price minus the 5% AH cut.
 --  * Price history: Naowh's daily medians (14 days) and our own snapshot of
 --    the total value at every new AH scan.
+--  * One server (and faction) at a time: stock, Ledger, prices and history of
+--    the server you are on, or of another one picked at the top.
 local _, ns = ...
 local W = ns.W
 
@@ -33,15 +35,175 @@ local function db() return ns.db.portfolio end
 local function Naowh() return ns.Naowh() end
 
 -------------------------------------------------------------------------------
+-- Servers. A server is its number in the character GUIDs plus the faction
+-- ("6945-Horde"); Forever has no realm names for addons. Naowh keys its data
+-- by "<realm>-<faction>" (nk), Syndicator its characters by the ruleset
+-- (PvE / PvP) - both are matched to the server here.
+-------------------------------------------------------------------------------
+local viewSid              -- server picked at the top; nil = the one you are on (every login starts there)
+local homeSid
+local function Account()
+    local nf = Naowh()
+    return nf and nf.AccountSettings and nf.AccountSettings() or nil
+end
+local function HomeSid()
+    if not homeSid then
+        local id, fac = ns.ServerID(UnitGUID("player")), UnitFactionGroup("player")
+        if not (id and fac) then return "?" end
+        homeSid = id .. "-" .. fac
+    end
+    return homeSid
+end
+local function View() return viewSid or HomeSid() end
+local function AtHome() return viewSid == nil or viewSid == HomeSid() end
+
+-- What is kept per server (the shown one unless sid is given).
+local function Srv(sid)
+    local all = db().servers
+    if not all then all = {}; db().servers = all end
+    sid = sid or View()
+    local s = all[sid]
+    if not s then s = {}; all[sid] = s end
+    s.snaps, s.lastPrice, s.firstSeen = s.snaps or {}, s.lastPrice or {}, s.firstSeen or {}
+    return s
+end
+
+local function SidOfGuid(guid)
+    local id = ns.ServerID(guid)
+    if not id then return nil end
+    local c = ns.db.chars[guid]
+    local fac = c and c.faction
+    if not fac then
+        for g, o in pairs(ns.db.chars) do
+            if o.faction and ns.ServerID(g) == id then fac = o.faction; break end
+        end
+    end
+    return id .. "-" .. (fac or UnitFactionGroup("player") or "")
+end
+
+-- Learn Naowh's key of each server: live for this one, else from its Ledger.
+local function LearnKeys()
+    local nf, acc = Naowh(), Account()
+    local byNK = {}
+    for guid, d in pairs(acc and type(acc.marketLedger) == "table" and acc.marketLedger or {}) do
+        local sid = type(d) == "table" and type(d.realm) == "string" and d.realm ~= "" and SidOfGuid(guid)
+        if sid then
+            local s = Srv(sid)
+            local nk = d.realm .. "-" .. sid:match("%-(.*)$")
+            byNK[nk] = sid
+            s.nk = s.nk or nk
+        end
+    end
+    local realm = nf and nf.RealmName and nf.RealmName()
+    if realm and realm ~= "" and HomeSid() ~= "?" then
+        Srv(HomeSid()).nk = realm .. "-" .. (UnitFactionGroup("player") or "")
+    end
+    for sid, s in pairs(db().servers or {}) do if s.nk then byNK[s.nk] = sid end end
+    return byNK, acc
+end
+
+-- Syndicator's characters -> server: by their name in Naowh's list of alts,
+-- else by ruleset and faction of a server already known that way.
+local function SyndicatorServers(syn, keys)
+    local byNK, acc = LearnKeys()
+    local alts = acc and type(acc.alts) == "table" and acc.alts or {}
+    local cur = syn.GetCurrentCharacter and syn.GetCurrentCharacter()
+    local out, open, byRule = {}, {}, {}
+    local function Take(key, d, sid)
+        out[key] = sid
+        if d.realm and d.realm ~= "" then
+            Srv(sid).rule = d.realm
+            byRule[d.realm .. "-" .. (d.faction or "")] = sid
+        end
+    end
+    for _, key in ipairs(keys) do
+        local c = syn.GetByCharacterFullName(key)
+        local d = type(c) == "table" and c.details
+        if d then
+            local hit, n = nil, 0
+            if key == cur then hit, n = HomeSid(), 1
+            else
+                for nk, names in pairs(alts) do
+                    if byNK[nk] and type(names) == "table" and d.character and names[d.character]
+                        and (not d.faction or nk:sub(-#d.faction) == d.faction) then
+                        hit, n = byNK[nk], n + 1
+                    end
+                end
+            end
+            if n == 1 then Take(key, d, hit) else open[key] = d end
+        end
+    end
+    for sid, s in pairs(db().servers or {}) do
+        local rf = s.rule and (s.rule .. "-" .. sid:match("%-(.*)$"))
+        -- a real server ("6945-Horde") before a ruleset placeholder ("PvE-Horde")
+        if rf and (not byRule[rf] or not byRule[rf]:find("^%d")) then byRule[rf] = sid end
+    end
+    for key, d in pairs(open) do
+        local rf = (d.realm or "") .. "-" .. (d.faction or "")
+        out[key] = byRule[rf] or rf      -- never seen in game with this version: a server of its own
+        if not byRule[rf] then Srv(rf).rule = d.realm end
+    end
+    return out
+end
+
+local function ServerLabel(sid)
+    local s = (db().servers or {})[sid]
+    local id, fac = sid:match("^(.-)%-([^%-]*)$")
+    return (s and s.rule or s and s.nk and s.nk:match("^(.*)%-") or id or sid) .. " " .. (fac or "")
+end
+
+-- Another server's saved data in Naowh: its last scan, and the daily medians.
+local function House(store)
+    local acc, nk = Account(), Srv().nk
+    local all = acc and nk and acc[store]
+    return type(all) == "table" and all[nk] or nil
+end
+local function HistDay(h, d, id)
+    local day = h.days and h.days[d]
+    if type(day) == "table" then
+        local l = h.listed and h.listed[d]
+        return day[id], l and l[id]
+    end
+    if type(day) ~= "string" then return end
+    local price, listed = day:match("," .. id .. ":(%d+):?(%d*)")
+    return tonumber(price), tonumber(listed)
+end
+-- price, listed, from the last scan there; without one the newest daily median
+local function AwayPrice(id)
+    local h = House("ahPrices")
+    local p = h and h.prices and h.prices[id]
+    if p then return p, h.listed and h.listed[id] end
+    h = House("marketHistory")
+    if h and h.at then return HistDay(h, math.floor(h.at / DAY), id) end
+end
+
+-- When the prices shown were read (server time), nil without any.
+local function ScanTime()
+    if AtHome() then
+        local nf = Naowh()
+        return nf and nf.AuctionScanTime and nf.AuctionScanTime()
+    end
+    local h = House("ahPrices")
+    if h and h.time then return h.time end
+    h = House("marketHistory")
+    return h and h.at
+end
+
+-------------------------------------------------------------------------------
 -- Prices
 -------------------------------------------------------------------------------
 local function Market(id)
+    if not AtHome() then
+        local p = AwayPrice(id)
+        return p and p > 0 and p or nil
+    end
     local nf = Naowh()
     local p = nf and nf.AuctionPrice and nf.AuctionPrice(id)
     if p and p > 0 then return p end
 end
 local function AfterCut(p) return p and math.floor(p * (1 - AH_CUT)) end
 local function Listed(id)
+    if not AtHome() then return (select(2, AwayPrice(id))) end
     local nf = Naowh()
     return nf and nf.AuctionListed and nf.AuctionListed(id)
 end
@@ -165,8 +327,15 @@ local function NaowhAlts()
     end
 end
 
-local function BuildInventory(excluded, withMail)
+-- sid: only this server's characters (nil = all). The third result counts the
+-- characters of every server.
+local function BuildInventory(excluded, withMail, sid)
     local invFull
+    local perServer = {}
+    local function Mine(at)
+        perServer[at] = (perServer[at] or 0) + 1
+        return not sid or at == sid
+    end
     local items, chars = {}, {}
     local euiDB = _G.EllesmereUIBagsInventoryDB
     local syn = _G.Syndicator and _G.Syndicator.API
@@ -174,10 +343,11 @@ local function BuildInventory(excluded, withMail)
     if synChars and #synChars > 0 then
         -- Syndicator (comes with Baganator): Characters["Name-Realm"].bags/bank
         -- = { [bag] = { [slot] = { itemID, itemCount, ... } } }
+        local at = SyndicatorServers(syn, synChars)
         for _, key in ipairs(synChars) do
             local c = syn.GetByCharacterFullName(key)
             local d = type(c) == "table" and c.details
-            if d then
+            if d and Mine(at[key]) then
                 chars[key] = { name = d.character or key:match("^[^-]+"), full = key, class = d.className,
                     money = tonumber(c.money) }
                 if not excluded[key] then
@@ -229,7 +399,7 @@ local function BuildInventory(excluded, withMail)
         invFull = true
     elseif type(euiDB) == "table" and type(euiDB.chars) == "table" then
         for guid, c in pairs(euiDB.chars) do
-            if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") then
+            if type(c) == "table" and type(guid) == "string" and guid:find("^Player%-") and Mine(SidOfGuid(guid)) then
                 chars[guid] = { name = c.name and (c.name:match("^(%S+)") or c.name), full = c.name, class = c.class,
                     bankT = c.bankTime, money = tonumber(c.money) }
                 if not excluded[guid] then
@@ -259,10 +429,13 @@ local function BuildInventory(excluded, withMail)
         local nf = ns.Naowh()
         local mine = nf.AltName and nf.AltName()
         local here = nf.AltRealm and nf.AltRealm()
+        local byNK = LearnKeys()
         for realm, list in pairs(NaowhAlts()) do
             if type(list) == "table" then
+                local at = byNK[realm]
+                if not at then at = realm; Srv(at).nk = realm end
                 for name, c in pairs(list) do
-                    if type(c) == "table" then
+                    if type(c) == "table" and Mine(at) then
                         local key = "naowh:" .. realm .. ":" .. name
                         chars[key] = { name = name, full = name, class = c.class, money = tonumber(c.money),
                             me = (list == here and name == mine) or nil }
@@ -284,6 +457,7 @@ local function BuildInventory(excluded, withMail)
         -- no Syndicator, EllesmereUI Bags or Naowh Alt Item Counts: only what this character carries
         invFull = false
         local guid = UnitGUID("player") or "me"
+        Mine(HomeSid())
         chars[guid] = { name = UnitName("player"), class = select(2, UnitClass("player")) }
         local GetSlots, GetInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
         for bag = 0, NUM_BAG_SLOTS or 4 do
@@ -293,13 +467,13 @@ local function BuildInventory(excluded, withMail)
             end
         end
     end
-    return { items = items, chars = chars }, invFull
+    return { items = items, chars = chars, servers = perServer }, invFull
 end
 
 local function Inventory()
     local now = GetTime()
     if inv and invT and now - invT < 1 then return inv, invFull end
-    inv, invFull = BuildInventory(db().exclude, db().countMail)
+    inv, invFull = BuildInventory(db().exclude, db().countMail, View())
     invT = now
     return inv, invFull
 end
@@ -407,15 +581,16 @@ P.Inventory = Inventory
 -------------------------------------------------------------------------------
 -- Purchases and sales from Naowh's Ledger. Rebuilt only when the Ledger grew.
 -------------------------------------------------------------------------------
-local model, modelSig
+local models = {}          -- [server] = { model, sig }
 local function LedgerChars()
     local nf = Naowh()
     local acc = nf and nf.AccountSettings and nf.AccountSettings()
     local store = acc and acc.marketLedger
     local out = {}
     if type(store) ~= "table" then return out end
-    for _, data in pairs(store) do
-        if type(data) == "table" and type(data.at) == "table" then out[#out + 1] = data end
+    local sid = View()
+    for guid, data in pairs(store) do
+        if type(data) == "table" and type(data.at) == "table" and SidOfGuid(guid) == sid then out[#out + 1] = data end
     end
     return out
 end
@@ -424,7 +599,8 @@ local function BuildModel()
     local chars = LedgerChars()
     local sig = #chars
     for _, d in ipairs(chars) do sig = sig * 31 + #d.at + (d.at[#d.at] or 0) % 100000 end
-    if model and sig == modelSig then return model end
+    local cached = models[View()]
+    if cached and cached.sig == sig then return cached.model end
     local ev = {}
     for _, d in ipairs(chars) do
         local at, kind, item, qty, amount = d.at, d.kind, d.item, d.qty, d.amount
@@ -463,7 +639,8 @@ local function BuildModel()
                 profit = covered > 0 and (proceedsCov - costOut) or nil, kind = e[5] }
         end
     end
-    model, modelSig = { items = items, sales = sales, any = #chars > 0 }, sig
+    local model = { items = items, sales = sales, any = #chars > 0 }
+    models[View()] = { model = model, sig = sig }
     return model
 end
 P.BuildModel = BuildModel
@@ -491,13 +668,22 @@ end
 -- the series, its average and the day count. Emptied when the scan changes.
 local histCache, histStamp, histTmp = {}, nil, {}
 local function Hist(id)
-    local nf = Naowh()
-    local stamp = nf and nf.AuctionScanTime and nf.AuctionScanTime()
+    local stamp = View() .. ":" .. tostring(ScanTime())
     if stamp ~= histStamp then wipe(histCache); histStamp = stamp end
     local c = histCache[id]
     if c ~= nil then return c or nil end
-    local h = History()
-    local series = h and h.Series and h.Series(id, histTmp)
+    local series
+    if AtHome() then
+        local h = History()
+        series = h and h.Series and h.Series(id, histTmp)
+    else
+        local h = House("marketHistory")
+        if h and h.at then
+            series = wipe(histTmp)
+            local today = math.floor(h.at / DAY)
+            for i = 1, SPARK_DAYS do series[i] = HistDay(h, today - SPARK_DAYS + i, id) or false end
+        end
+    end
     if series then
         c = {}
         local sum, n = 0, 0
@@ -558,7 +744,7 @@ local function Compute()
     wipe(all)
     wipe(byID)
     local now = time()
-    local seen = o.firstSeen
+    local seen = Srv().firstSeen
     local function Row(id, e)
         local ok, quality = Sellable(id)
         if not ok then return end
@@ -664,7 +850,7 @@ function P.Gold()
             else total = total + (c.money or 0) end
         end
     end
-    if not me then total = total + (GetMoney() or 0) end
+    if not me and AtHome() then total = total + (GetMoney() or 0) end
     return total
 end
 
@@ -683,8 +869,10 @@ P.Totals = Totals
 -- The session's start value is taken the first time the stock is worked out
 -- this session (opening the tab or a new AH scan) - not at login, where going
 -- through every character's stock and the whole Ledger caused a lag spike.
+-- Only the server you are on has a session.
+local function Session() return AtHome() and Srv().session or nil end
 local function FillSession()
-    local sess = db().session
+    local sess = Session()
     if not (sess and sess.pending) then return end
     sess.pending = nil
     sess.v = Totals()
@@ -708,21 +896,25 @@ end
 function P.Snapshot(force)
     local nf = Naowh()
     local scan = nf and nf.AuctionScanTime and nf.AuctionScanTime()
-    local o = db()
-    if not scan or (scan == o.lastScan and not force) then return end
-    local fresh = scan ~= o.lastScan
-    o.lastScan = scan
+    if HomeSid() == "?" then return end
+    local o, srv = db(), Srv(HomeSid())
+    if not scan or (scan == srv.lastScan and not force) then return end
+    local fresh = scan ~= srv.lastScan
+    srv.lastScan = scan
+    -- always the server you are on, also while another one is shown
+    local shown = viewSid
+    if shown then viewSid, invT = nil, nil end
     Compute()
     FillSession()
     local value, basis = Totals()
     if fresh then
-        local s = o.snaps
+        local s = srv.snaps
         if not (s[#s] and s[#s].t == scan) then s[#s + 1] = { t = scan, v = value, c = basis, g = P.Gold() } end
         while #s > SNAPS_MAX do table.remove(s, 1) end
         -- favorite alarm
         for id in pairs(o.fav) do
             local p = Market(id)
-            local last = o.lastPrice[id]
+            local last = srv.lastPrice[id]
             if p and last and last > 0 and o.chatAlarm then
                 local ch = (p - last) / last * 100
                 if math.abs(ch) >= (o.alarmPct or 10) then
@@ -730,9 +922,10 @@ function P.Snapshot(force)
                         ch > 0 and "|cff50e050rose|r" or "|cffff6060fell|r", math.abs(ch), ns.Money(last), ns.Money(p)))
                 end
             end
-            o.lastPrice[id] = p or o.lastPrice[id]
+            srv.lastPrice[id] = p or srv.lastPrice[id]
         end
     end
+    if shown then viewSid, invT = shown, nil end
     if P.Refresh then P.Refresh() end
 end
 
@@ -971,8 +1164,10 @@ function PaintSparkSeries(sp, series)
     end
 end
 
-local function ScanBadge()
-    local age = ns.ScanAge()
+local function ScanBadge(away)
+    local age
+    if away then age = ScanTime(); age = age and GetServerTime() - age else age = ns.ScanAge() end
+    if not age and away then return "|cffff5050No prices saved for this server yet - scan its auction house with Naowh.|r" end
     if not age then return "|cffff5050No AH scan yet - scan the auction house with Naowh.|r" end
     local warn = (ns.db.scanWarnHours or 24) * 3600
     local h = age / 3600
@@ -999,7 +1194,7 @@ local function Top(filter, key, desc, n)
 end
 
 local function SnapAt(when)
-    local s = db().snaps
+    local s = Srv().snaps
     local best
     for i = #s, 1, -1 do
         if s[i].t <= when then best = s[i]; break end
@@ -1019,7 +1214,7 @@ end
 local function UpdateGoldRow()
     local o, g = db(), P.Gold()
     goldRow.value = g
-    local sess = o.session
+    local sess = Session()
     if sess and sess.g == nil then sess.g = g end          -- session from before gold was tracked
     local base = sess and sess.g
     goldRow.gain = base and (g - base) or nil
@@ -1050,10 +1245,10 @@ local function PaintCards()
         if not snap then return label .. " |cff777777-|r" end
         return label .. " " .. Gain(value - snap.v)
     end
-    c.l3:SetText(Since("Session:", o.session and o.session.v and { v = o.session.v }) .. "   " ..
+    c.l3:SetText(Since("Session:", Session() and Session().v and { v = Session().v }) .. "   " ..
         Since("7d:", SnapAt(time() - 7 * DAY)) .. "   " .. Since("30d:", SnapAt(time() - 30 * DAY)))
     -- value history bars
-    local s = o.snaps
+    local s = Srv().snaps
     local n = #c.bars
     local first = math.max(1, #s - n + 1)
     local lo, hi
@@ -1300,7 +1495,7 @@ function PaintStatus()
         local c = (Inventory().chars or {})[pickChar]
         if c then extra = extra .. "   |cff88ccffOnly " .. CharDisplay(c) .. " (their amount)|r" end
     end
-    status:SetText(ScanBadge() .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
+    status:SetText((AtHome() and "" or ("|cffffd200Showing %s|r   "):format(ServerLabel(View()))) .. ScanBadge(not AtHome()) .. ("   |cffffffff%d|r items shown"):format(shown) .. extra)
     -- hint instead of an empty list
     local hint = ""
     if shown == 0 then
@@ -1310,7 +1505,7 @@ function PaintStatus()
             hint = "Nothing is below what you paid on average right now."
         elseif o.view == "sell" then
             hint = ("Nothing to sell: no item you hold is %d%%+ over its 14-day average (and over what you paid)."):format(o.sellPct or 15)
-        elseif not ns.ScanAge() then
+        elseif not ScanTime() then
             hint = "No AH scan yet - scan the auction house with Naowh."
         elseif searchText ~= "" then
             hint = "Nothing matches your search."
@@ -1326,6 +1521,7 @@ end
 function P.Refresh()
     if not page or not page:IsShown() then return end
     Compute()
+    if P.PaintServer then P.PaintServer() end
     FillSession()
     Paint()
 end
@@ -1415,10 +1611,10 @@ local function ToggleFav(id)
     local o = db()
     if o.fav[id] then
         o.fav[id] = nil
-        o.lastPrice[id] = nil
+        for _, s in pairs(o.servers or {}) do if s.lastPrice then s.lastPrice[id] = nil end end
     else
         o.fav[id] = true
-        o.lastPrice[id] = Market(id)
+        Srv().lastPrice[id] = Market(id)
     end
     Paint()
 end
@@ -1453,14 +1649,14 @@ local function MenuItems(id)
             if viewSeg then viewSeg:Update() end
             Paint()
         end },
-        { text = "Search on the auction house", disabled = not ahOpen, func = function() SearchAH(id) end,
-          tip = ahOpen and nil or "Open the auction house first." },
+        { text = "Search on the auction house", disabled = not ahOpen or not AtHome(), func = function() SearchAH(id) end,
+          tip = not AtHome() and "Only for the server you are on." or not ahOpen and "Open the auction house first." or nil },
         { text = "Link in chat", func = function()
             local _, link = C_Item.GetItemInfo(id)
             if link then ChatEdit_InsertLink(link) end
         end },
         { text = "Reset held time", disabled = not (r and r.held > 0), func = function()
-            o.firstSeen[id] = time(); P.Refresh()
+            Srv().firstSeen[id] = time(); P.Refresh()
         end, tip = "Counts the item as new in your stock from now on (the Held column starts again)." },
     }
 end
@@ -1485,7 +1681,7 @@ local function GoldTooltip(line)
             if m > 0 then list[#list + 1] = { c = c, m = m, me = me } end
         end
     end
-    if not found and (GetMoney() or 0) > 0 then
+    if not found and AtHome() and (GetMoney() or 0) > 0 then
         list[#list + 1] = { c = { name = UnitName("player"), class = select(2, UnitClass("player")) }, m = GetMoney(), me = true }
     end
     table.sort(list, function(a, b) return a.m > b.m end)
@@ -1783,14 +1979,40 @@ end
 local function BuildList()
     status = W.Text(list, 11, 1)
     status:SetPoint("TOPLEFT", 4, -6)
-    status:SetPoint("RIGHT", list, "RIGHT", -100, 0)
+    status:SetPoint("RIGHT", list, "RIGHT", -290, 0)
     local refresh = W.Button(list, "Refresh", 76, 22, function()
-        invT, modelSig = nil, nil
+        invT = nil
+        wipe(models)
         wipe(catCache)
         P.Snapshot(true)
         P.Refresh()
     end, "Read stock, Ledger and prices again.")
     refresh:SetPoint("TOPRIGHT", list, "TOPRIGHT", -4, -2)
+
+    -- server dropdown: the server you are on, or another one until you log
+    -- in again or switch back
+    local serverBtn = W.Button(list, "", 190, 22, function()
+        local home, items = HomeSid(), {}
+        local counts, lst = Inventory().servers or {}, {}
+        for sid in pairs(counts) do if sid ~= home then lst[#lst + 1] = sid end end
+        table.sort(lst, function(a, b) return ServerLabel(a) < ServerLabel(b) end)
+        table.insert(lst, 1, home)
+        for _, sid in ipairs(lst) do
+            local n = counts[sid] or 0
+            items[#items + 1] = { text = (sid == View() and "|cff50e050>|r " or "   ") .. ServerLabel(sid)
+                    .. (sid == home and "  |cff40ff40(current)|r" or "") .. ("  |cff888888%d %s|r"):format(n, n == 1 and "character" or "characters"),
+                func = function() P.ShowServer(sid) end }
+        end
+        W.OpenMenu("Server", items)
+    end, "Characters, prices, purchases and value history of one server. Always starts with the server you are on; "
+        .. "another one stays shown until you switch back or log in on another character. Its prices are from your last scan there.")
+    serverBtn:SetPoint("RIGHT", refresh, "LEFT", -6, 0)
+    function P.PaintServer()
+        local others = 0
+        for sid in pairs(Inventory().servers or {}) do if sid ~= HomeSid() then others = others + 1 end end
+        serverBtn:SetShown(others > 0 or not AtHome())
+        serverBtn.text:SetText((AtHome() and "" or "|cffffd200") .. ServerLabel(View()) .. (AtHome() and "" or "|r") .. "  |cff888888v|r")
+    end
 
     -- cards
     cards = {}
@@ -1829,7 +2051,7 @@ local function BuildList()
     chart:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Portfolio value per AH scan", 1, 1, 1)
-        local s = db().snaps
+        local s = Srv().snaps
         for i = #s, math.max(1, #s - 7), -1 do
             GameTooltip:AddDoubleLine(date("%d.%m. %H:%M", s[i].t), ns.Money(s[i].v), 0.8, 0.8, 0.8, 1, 1, 1)
         end
@@ -1982,6 +2204,13 @@ local function BuildList()
     end, "Show only what one character holds (bags, bank, mail), with its amount and value. "
         .. "The search then filters by item name. You can also type a character's name into the search.")
     pickBtn:SetPoint("RIGHT", search, "LEFT", -6, 0)
+    function P.ShowServer(sid)
+        viewSid = sid ~= HomeSid() and sid or nil
+        invT, pickChar, offset = nil, nil, 0
+        pickBtn.text:SetText(CharText())
+        P.RefreshChars()
+        P.Refresh()
+    end
     pickBtn.text:SetText(CharText())
 
     search:SetScript("OnTextChanged", function(self)
@@ -2190,6 +2419,42 @@ end
 -- Events: cheap - only the scan time is compared once a minute; stock and
 -- names are re-read only while the tab is open.
 -------------------------------------------------------------------------------
+-- Before 1.64.0 history, favorite prices and held times were one pot for all
+-- servers: they go to the server with most of your characters. Points taken on
+-- another server (its scan time, or older than the point before) are left out.
+local function MigrateServers()
+    local o = db()
+    if not (o.snaps or o.lastPrice or o.firstSeen) then return end
+    if HomeSid() == "?" then return end
+    LearnKeys()
+    local count, main = {}, HomeSid()
+    for guid in pairs(ns.db.chars) do
+        local sid = SidOfGuid(guid)
+        if sid then count[sid] = (count[sid] or 0) + 1 end
+    end
+    for sid, n in pairs(count) do if n > (count[main] or 0) then main = sid end end
+    local acc, foreign = Account() or {}, {}
+    for sid, s in pairs(o.servers or {}) do
+        if sid ~= main and s.nk then
+            for _, store in ipairs({ "ahPrices", "marketHistory" }) do
+                local h = type(acc[store]) == "table" and acc[store][s.nk]
+                if h then
+                    if h.time then foreign[h.time] = true end
+                    if h.at then foreign[h.at] = true end
+                end
+            end
+        end
+    end
+    local s, last = Srv(main), 0
+    for _, snap in ipairs(o.snaps or {}) do
+        if snap.t > last and not foreign[snap.t] then s.snaps[#s.snaps + 1] = snap; last = snap.t end
+    end
+    for id, p in pairs(o.lastPrice or {}) do s.lastPrice[id] = p end
+    for id, t in pairs(o.firstSeen or {}) do s.firstSeen[id] = t end
+    if last > 0 then s.lastScan = last end
+    o.snaps, o.lastPrice, o.firstSeen, o.session, o.lastScan = nil, nil, nil, nil, nil
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
@@ -2220,7 +2485,9 @@ ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         -- "Session:" starts now; its value is filled in when the stock is first
         -- worked out (FillSession) - nothing heavy at login
-        db().session = { t = time(), pending = true }
+        MigrateServers()
+        LearnKeys()
+        if HomeSid() ~= "?" then Srv(HomeSid()).session = { t = time(), pending = true } end
         C_Timer.NewTicker(60, function() P.Snapshot() end)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         C_Timer.After(1, P.Snapshot)

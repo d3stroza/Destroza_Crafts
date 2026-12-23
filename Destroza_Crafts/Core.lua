@@ -95,9 +95,7 @@ local DEFAULTS = {
     },
     portfolio = {            -- the Portfolio tab (account-wide)
         fav = {},            -- [itemID] = true
-        lastPrice = {},      -- [itemID] = AH price at the last scan (favorite alarm)
-        firstSeen = {},      -- [itemID] = time it came into your stock
-        snaps = {},          -- { { t, v = value, c = cost basis }, ... } one per AH scan
+        servers = {},        -- ["6945-Horde"] = { snaps, lastPrice, firstSeen, session, lastScan, nk, rule }: one per server and faction
         exclude = {},        -- [guid] = true: character not counted
         ignore = {},         -- [itemID] = true: left out everywhere
         showIgnored = false,
@@ -260,6 +258,16 @@ end
 -- when it logs in (and when it skills up or learns a recipe).
 -------------------------------------------------------------------------------
 local function MyRealm() return GetRealmName() end
+-- Forever gives addons an empty realm name, so the server is told apart by its
+-- number in the character's GUID ("Player-6945-...").
+function ns.ServerID(guid)
+    return type(guid) == "string" and guid:match("^Player%-(%d+)%-") or nil
+end
+local function SameServer(guid, me, c, realm)
+    local a, b = ns.ServerID(guid), ns.ServerID(me)
+    if a and b and a == b then return true end
+    return realm and realm ~= "" and c.realm == realm or false
+end
 local function MyFaction() return UnitFactionGroup("player") end
 
 -- Cookie's Stirring Rod is a wand: only Mages, Priests and Warlocks can equip it.
@@ -341,7 +349,7 @@ function ns.Roster()
     local me, realm, faction = UnitGUID("player"), MyRealm(), MyFaction()
     local seen = {}
     for guid, c in pairs(ns.db.chars) do
-        if c.realm == realm and c.faction == faction then
+        if SameServer(guid, me, c, realm) and c.faction == faction then
             roster[#roster + 1] = {
                 guid = guid, name = c.name, class = c.class,
                 skills = guid == me and (ns.skills or {}) or (c.skills or {}),
@@ -361,7 +369,7 @@ function ns.Roster()
     if type(all) == "table" then
         for guid, alt in pairs(all) do
             if not seen[guid] and type(alt) == "table" and alt.links and alt.faction == faction
-                and (alt.realm == nRealm or alt.realm == realm) then
+                and (alt.realm == nRealm or SameServer(guid, me, alt, realm)) then
                 local profs = {}
                 for _, saved in pairs(alt.links) do
                     local id = saved.name and NAME_TO_ID[saved.name]
@@ -402,8 +410,7 @@ f:SetScript("OnEvent", function(_, event, name)
                 "bagSpaceLimit", "addToQueue", "sortKey", "sortDesc", "minimap", "writs", "tm", "portfolio", "su" },
             exclude = { "writs.learned", "writs.pouch", "writs.chars", "writs.crateFavor", "writs.clerk",
                 "tm.chars", "tm.cdLength", "tm.ignore",
-                "portfolio.fav", "portfolio.ignore", "portfolio.lastPrice", "portfolio.firstSeen", "portfolio.snaps", "portfolio.exclude",
-                "portfolio.session", "portfolio.lastScan",
+                "portfolio.fav", "portfolio.ignore", "portfolio.servers", "portfolio.exclude",
                 "su.done", "su.overrides" },
         }, Destroza_VendorCraftsDB)
         CopyDefaults(DEFAULTS, Destroza_VendorCraftsDB)

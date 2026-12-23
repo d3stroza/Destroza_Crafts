@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.64.0
+- Portfolio: one server (and faction) at a time. Characters, gold, purchases and sales, prices, value history, held times and favorite prices of e.g. your PvE and PvP characters no longer mix.
+- Portfolio: new server dropdown at the top (shown when you have characters on more than one server). It always starts with the server you are on; pick another one to look at it with the prices of your last scan there. After a character switch it is back on the current server.
+- Your value history so far goes to the server with most of your characters; points that were taken on another server are left out.
+- Fix: "Count all my characters" and the Crafter column mixed characters of all servers of a faction, because Forever gives addons no realm name. Characters are now told apart by their server number.
+
 ## v1.63.0
 - Profit Crafts: Target Dummies (basic, Advanced, Masterwork) as a way to earn gold. New switch "Loot Target Dummies" (on): a dummy counts with what looting it gives on average - Fused Wiring at its AH price after the 5% cut. Rows that pay most this way show a green TD before the profit.
 - The Fused Wiring chance starts as an estimate (15% / 25% / 35%), because Wowhead has no reliable Forever numbers yet. The addon counts your own dummies (all characters of the account); after 50 of a kind it uses your real loot instead, other parts included. The row tooltip shows the chance used, your progress and the chance needed to break even. Click a dummy's row to reset its count.
