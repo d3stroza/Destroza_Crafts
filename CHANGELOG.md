@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.65.1
+- Profit Crafts: Target Dummies that pay most when you place and loot them are easy to spot now. The row is tinted green and says PLACE & LOOT behind the name, with the Fused Wiring chance used (orange ~ = estimate, green = your own dummies); the Fused Wiring icon replaces the small TD before the profit. "Best for you now" and the auction house top 3 show the badge too.
+- The row tooltip says what to do with the dummy and shows your own Fused Wiring count so far, also before the 50 dummies are full.
+
 ## v1.65.0
 - Legacy talents are read from the character you are on: Master Chef, Bartering, Working Overtime, Diplomat and Frequent Flier. The ranks follow a respec and a character switch by themselves; the sliders show them greyed out.
 - New button above the Legacy sliders (Profit Crafts, Skill-Up Crafts and Writs): "Automatic: this character" or "Set by hand". By hand, your slider values count as before, on all characters. They are kept while Automatic is on.

@@ -27,7 +27,7 @@ local COL_TIPS = {
     skill = "Skill the recipe needs. Red: above your current skill.",
     cost = "Reagents at the cheaper of merchant price and the last auction scan.",
     sale = "What the result sells for (x how many one craft makes): vendor price, or with Sell results on the AH the auction price after the 5% cut when that pays more.",
-    profit = "Sale minus reagent cost, per craft. An orange AH in front: the result is counted as sold on the auction house. A green TD: a Target Dummy, placed and looted (average).",
+    profit = "Sale minus reagent cost, per craft. An orange AH in front: the result is counted as sold on the auction house. The Fused Wiring icon: a Target Dummy you place and loot yourself (average).",
     roi = "Profit as a percentage of the reagent cost.",
     cast = "Time per craft: the recipe's cast time only.",
     gph = "Profit per hour if you only cast this recipe (cast time only).",
@@ -48,6 +48,18 @@ local STATUS_TEXT = {
 -- Visible columns, left to right.
 local function Visible(col)
     return not col.optional or ns.db[col.optional]
+end
+
+-- Rows that pay most as a placed and looted Target Dummy: a badge behind the
+-- name with the Fused Wiring chance used - orange ~ = estimate, green = yours.
+local function DummyBadge(row)
+    if row.saleFrom ~= "dummy" or not row.dummy then return "" end
+    local d = row.dummy
+    return ("  |cff7fd4a0PLACE & LOOT|r |cff%s%s%.0f%%|r"):format(d.own and "40ff40" or "ff9933", d.own and "" or "~", d.rate * 100)
+end
+local function WiringIcon()
+    local tex = C_Item.GetItemIconByID(ns.DUMMY_WIRING)
+    return tex and ("|T%s:14:14:0:0:64:64:5:59:5:59|t "):format(tostring(tex)) or "|cff7fd4a0TD|r "
 end
 
 local function CrafterText(row)
@@ -169,7 +181,7 @@ local function PaintTop()
     if row then
         best.icon:SetTexture(row.icon or 134400)
         best.icon:Show()
-        best.name:SetText((row.name or "?") .. (mine and "" or "  |cffffd200(learn the recipe first)|r"))
+        best.name:SetText((row.name or "?") .. (mine and "" or "  |cffffd200(learn the recipe first)|r") .. DummyBadge(row))
         local lv = ns.LiveOf(row)
         if lv then
             best.value:SetText(("|cff66ccfflive:|r |cffbbbbbb%d of %d crafts pay off|r   %s"):format(lv.n, lv.wanted,
@@ -333,6 +345,9 @@ local function Paint()
             local ignored = ns.db.ignoredRecipes[row.spell]
             if ignored then name = name .. " |cff888888IGNORED|r" end
             line:SetAlpha(ignored and 0.5 or 1)
+            name = name .. DummyBadge(row)
+            line.dummyTint:SetShown(row.saleFrom == "dummy")
+            line.dummyEdge:SetShown(row.saleFrom == "dummy")
             c.name:SetText(name)
             local qc = row.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[row.quality]
             if qc then c.name:SetTextColor(qc.r, qc.g, qc.b) else c.name:SetTextColor(1, 1, 1) end
@@ -347,7 +362,7 @@ local function Paint()
             local tint = row.isLive and "66ccff" or nil   -- live numbers in blue
             local mark = Suspect(row) and SUSPECT_MARK or (row.isLive and LIVE_MARK or "")
             local ahTag = row.saleFrom == "ah" and "|cffff9933AH|r " or (row.saleFrom == "disenchant" and "|cffb57edcDE|r ")
-                or (row.saleFrom == "dummy" and "|cff7fd4a0TD|r ") or ""
+                or (row.saleFrom == "dummy" and WiringIcon()) or ""
             c.profit:SetText(row.missing and "|cffff5050?|r" or row.profit and (mark .. ahTag .. ns.Money(row.profit, true, tint)) or "|cff777777-|r")
             if row.bagProfit then
                 c.bags:SetText(mark .. ("|cffbbbbbb%dx|r "):format(row.bagCrafts or 0) .. ns.Money(math.floor(row.bagProfit + 0.5), nil, tint))
@@ -569,6 +584,9 @@ ns.WatchInputs = WatchInputs
 local function DummyTooltip(row, mult)
     local d, used = row.dummy, row.saleFrom == "dummy"
     local v = used and 1 or 0.6
+    if used then
+        GameTooltip:AddLine("Place & loot: don't sell this dummy. Put it on the ground, wait until it breaks (about 15 sec) and loot it - the chance for Fused Wiring is what pays.", 0.5, 0.83, 0.63, true)
+    end
     GameTooltip:AddDoubleLine("Placed and looted" .. (row.vendorSale and "" or mult) .. " |cffbbbbbb(average, AH prices after cut)|r",
         ns.Money(row.dummySale), v, v, v, v, v, v)
     GameTooltip:AddDoubleLine("   Fused Wiring chance", ("%.0f%% %s"):format(d.rate * 100,
@@ -578,6 +596,10 @@ local function DummyTooltip(row, mult)
     else
         GameTooltip:AddDoubleLine("   Your own dummies", ("%d of %d until your loot counts"):format(d.n, ns.DUMMY_NEED),
             0.8, 0.8, 0.8, 1, 1, 1)
+        if d.n > 0 then
+            local got = ns.DummyStats(row.item).items[ns.DUMMY_WIRING] or 0
+            GameTooltip:AddDoubleLine("   Your Fused Wiring so far", ("%d (%.0f%%)"):format(got, got / d.n * 100), 0.8, 0.8, 0.8, 1, 1, 1)
+        end
     end
     if not row.missing then
         local need = math.max(0, (row.cost / row.made - d.other) / d.wiring * 100)
@@ -1008,7 +1030,7 @@ local function BuildSidebar(side, area)
             "Inactive: Merchant reagents only is on, so no reagent comes from the AH.")
     Check("Sell results to a vendor", "sellVendor", "Count the result's vendor price.")
     Check("Disenchant results", "sellDE", "Count what disenchanting the result gives (expected dust/essences at AH prices after the 5% cut, from Naowh's tables; needs an enchanter). Rows that pay most disenchanted show a purple DE before the profit.")
-    Check("Loot Target Dummies", "sellDummy", "Count what a Target Dummy gives on average when you place it and loot it: Fused Wiring at its auction price after the 5% cut. The drop chance starts as an estimate (15% / 25% / 35%); your own dummies are counted, and after 50 of a kind your real loot is used, other parts included. A dummy you place and don't loot within 10 minutes counts as empty. One dummy per 2 min cooldown. Rows that pay most this way show a green TD before the profit.")
+    Check("Loot Target Dummies", "sellDummy", "Count what a Target Dummy gives on average when you place it and loot it: Fused Wiring at its auction price after the 5% cut. The drop chance starts as an estimate (15% / 25% / 35%); your own dummies are counted, and after 50 of a kind your real loot is used, other parts included. A dummy you place and don't loot within 10 minutes counts as empty. One dummy per 2 min cooldown. Rows that pay most this way are green and say PLACE & LOOT with the chance used (orange: estimate, green: your own).")
     Check("Sell results on the AH", "sellAH", "Count the result's auction price (after the 5% cut). Of all ticked ways the one that pays most counts. Rows sold on the AH show an orange AH before the profit.")
     ns.sellAHCheck = widgets[#widgets]
     Check("Hide unprofitable crafts", "hideLoss", "Hide crafts whose sale pays less than the reagents cost.")
@@ -1531,7 +1553,7 @@ function ns.PaintAHPick()
             local sell = math.floor((row.sale or 0) * n + 0.5)
             l.icon:SetTexture(row.icon or 134400)
             l.name:SetText((row.name or "?") .. (mine and "" or "  |cffffd200(learn first)|r"))
-            l.sub:SetText(sub)
+            l.sub:SetText(row.saleFrom == "dummy" and strtrim(DummyBadge(row)) .. "  " .. (sub or "") or sub)
             l.fig[1]:SetText(ns.MoneyTone(sell - profit, "cost"))
             l.fig[2]:SetText(ns.MoneyTone(sell, "gain"))
             l.fig[3]:SetText(ns.MoneyTone(profit, profit >= 0 and "gain" or "cost"))
@@ -1808,6 +1830,17 @@ local function BuildList(list)
         hl:SetAllPoints()
         local r, g, b = W.Accent()
         hl:SetColorTexture(r, g, b, 0.12)
+        -- Target Dummy rows: tinted green with a bar at the left edge
+        line.dummyTint = line:CreateTexture(nil, "BACKGROUND", nil, 1)
+        line.dummyTint:SetAllPoints()
+        line.dummyTint:SetColorTexture(0.5, 0.83, 0.63, 0.12)
+        line.dummyTint:Hide()
+        line.dummyEdge = line:CreateTexture(nil, "ARTWORK")
+        line.dummyEdge:SetPoint("TOPLEFT")
+        line.dummyEdge:SetPoint("BOTTOMLEFT")
+        line.dummyEdge:SetWidth(2)
+        line.dummyEdge:SetColorTexture(0.5, 0.83, 0.63, 1)
+        line.dummyEdge:Hide()
 
         line.icon = line:CreateTexture(nil, "ARTWORK")
         line.icon:SetSize(16, 16)
@@ -1841,6 +1874,7 @@ local function BuildList(list)
             if ci == 1 then
                 fs:SetPoint("LEFT", line, "LEFT", cx + 38, 0)
                 fs:SetWidth(col.w - 40)
+                fs:SetWordWrap(false)
             else
                 fs:SetPoint("LEFT", line, "LEFT", cx, 0)
                 fs:SetWidth(col.w)
