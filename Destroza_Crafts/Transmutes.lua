@@ -140,6 +140,14 @@ function T.ScanCooldowns()
             if mine then
                 checked[e.group] = true
                 local left, length, unknown = ReadCooldown(e.spell, e.salt and SALT.tool or nil)
+                -- several recipes of a group: the one that runs longest counts
+                for _, o in ipairs(Entries()) do
+                    if o ~= e and o.group == e.group and not o.salt and ns.Known(o.spell) then
+                        local l2, len2, u2 = ReadCooldown(o.spell)
+                        unknown = unknown or u2
+                        if l2 and (not left or l2 > left) then left, length = l2, len2 end
+                    end
+                end
                 if not unknown then
                     local old, new = c.cd[e.group], left and math.floor(GetServerTime() + left + 0.5) or 0
                     if not old or math.abs(old - new) > 5 then changed = true end
@@ -612,7 +620,7 @@ local function BuildSidebar(side)
     y = y - 4
     local linkBtn = W.Button(side, "Linked accounts", SIDEBAR_W - 20, 22, function() ns.Link.OpenMenu() end,
         "Shares Transmute, Mooncloth and Salt Shaker cooldowns with your other WoW account. Link once while both are "
-        .. "online on the same server and faction. After that they update each other whenever both are online, and the "
+        .. "online (same faction). After that they update each other whenever both are online, and the "
         .. "countdown keeps running here while the other one is offline.")
     linkBtn.Update = function(self)
         local n = ns.Link.Count()
@@ -626,10 +634,10 @@ local function BuildSidebar(side)
         return w
     end
     Alert("Icon when ready", "alertLinked",
-        "Transmute or Mooncloth ready on the other account: its icon with the character's name shows on your screen. "
-        .. "Click it away, right-click for a menu, drag to move. Hidden in combat.")
-    Alert("Also this account", "alertOwn", "The same icons for the characters of this account. Naowh's profession cooldown "
-        .. "reminders can do that too, so this is off by default.")
+        "Transmute or Mooncloth ready on any character, on every server: its icon with the character's name stays on your "
+        .. "screen until you click it away or use the cooldown. Click to dismiss, right-click for a menu, drag to move. Hidden in combat.")
+    Alert("Also this account", "alertMine", "The same icons for the characters of this account. Naowh's profession cooldown "
+        .. "reminders show these too: turn one of them off if you see them twice.")
         :SetActiveWhen(function() return db().alertLinked end, "Turn on \"Icon when ready\" first.")
     y = y - 2
     Place(W.Button(side, "Test ready icons", SIDEBAR_W - 20, 22, function() ns.Link.Test(not ns.Link.Testing()) end,

@@ -1,7 +1,7 @@
 -- Destroza Crafts - Account link: profession cooldowns across WoW accounts.
 -- Addon data is saved per account and can't be read from another one. So two
 -- linked accounts tell each other by addon whisper while both are online
--- (same server and faction). What is saved is the moment a cooldown ends, so
+-- about all their characters, on every server and ruleset. What is saved is the moment a cooldown ends, so
 -- it keeps counting down here while the other account is offline.
 --
 -- Messages (fields split by ";"), only between linked accounts:
@@ -17,7 +17,7 @@ local W = ns.W
 
 local PREFIX = "DestrozaCD"
 local TAG = "|cffffd200Destroza Crafts:|r "
-local BURST, MAX_QUEUE, MAX_CHARS = 8, 80, 60
+local BURST, MAX_QUEUE, MAX_CHARS = 8, 160, 100
 local NOT_FOUND_WINDOW = 10
 local REQUEST_WAIT = 120
 local MAX_AHEAD = 10 * 86400
@@ -108,10 +108,6 @@ end
 -------------------------------------------------------------------------------
 -- My characters on this server, as messages
 -------------------------------------------------------------------------------
-local function SameHouse(guid, faction)
-    return ns.ServerID(guid) == ns.ServerID(UnitGUID("player")) and faction == UnitFactionGroup("player")
-end
-
 local function FullOf(guid, c)
     local nf = ns.Naowh()
     local acc = nf and nf.AccountSettings and nf.AccountSettings()
@@ -154,10 +150,9 @@ end
 
 local function SendAll(to, key)
     for guid, c in pairs(ns.db.chars) do
-        -- characters without a cooldown profession too when it's the one I'm on: it can be whispered
-        if SameHouse(guid, c.faction) and (HasCooldownProf(c) or guid == UnitGUID("player")) then
-            SendChar(to, key, guid, true)
-        end
+        -- every character on every server: also those without a cooldown
+        -- profession, so the other account knows whom to whisper at login
+        SendChar(to, key, guid, HasCooldownProf(c))
     end
 end
 
@@ -166,11 +161,19 @@ end
 -------------------------------------------------------------------------------
 local online = {}         -- [key] = the character of that account that is online now (session only)
 
+-- Characters on servers with another ID can be whispered as well (seen in
+-- game), so all of them are asked: known addresses first, then whole names. A
+-- first name alone could be a stranger and is left out.
 local function Hello()
-    local me = UnitGUID("player")
-    for key, peer in pairs(db().peers) do
-        for guid, c in pairs(peer.chars) do
-            if guid ~= me and SameHouse(guid, c.faction) then Send(c.addr or c.full, "H", key) end
+    local faction = UnitFactionGroup("player")
+    for pass = 1, 2 do
+        for key, peer in pairs(db().peers) do
+            for _, c in pairs(peer.chars) do
+                if c.faction == faction then
+                    if pass == 1 and c.addr then Send(c.addr, "H", key)
+                    elseif pass == 2 and not c.addr and (c.full or ""):find(" ", 1, true) then Send(c.full, "H", key) end
+                end
+            end
         end
     end
 end
@@ -183,13 +186,13 @@ function L.Changed()
     L.CheckAlerts()
 end
 
--- For the Transmutes tab: the other accounts' characters on this server.
+-- The other accounts' characters, on all servers.
 function L.Characters()
     local out = {}
     if not ns.db then return out end
     for _, peer in pairs(db().peers) do
         for guid, c in pairs(peer.chars) do
-            if SameHouse(guid, c.faction) and not ns.db.chars[guid] then
+            if not ns.db.chars[guid] then
                 out[#out + 1] = { guid = guid, name = c.name, class = c.class, skills = c.skills or {},
                     known = c.known or {}, tdata = c, linked = true }
             end
@@ -227,7 +230,7 @@ local function AskMe(sender, nonce)
     if not StaticPopupDialogs.DESTROZA_CRAFTS_LINK then
         StaticPopupDialogs.DESTROZA_CRAFTS_LINK = {
             text = "Destroza Crafts\n\n%s wants to link accounts and share profession cooldowns (Transmutes, Mooncloth, Salt Shaker). "
-                .. "Your characters with these professions on this server are shown there.\n\nOnly accept your own account.",
+                .. "Your characters are shown there.\n\nOnly accept your own account.",
             button1 = ACCEPT or "Accept", button2 = DECLINE or "Decline",
             OnAccept = function(_, data)
                 local key = Token(16)
@@ -407,7 +410,8 @@ local function Icon(i)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM", 0, -20)
         GameTooltip:AddLine(self.a.what .. " ready" .. (self.a.test and " (test)" or ""), 1, 1, 1)
-        GameTooltip:AddLine(ns.ClassColored(self.a.name, self.a.class) .. (self.a.linked and "  |cff88ccffother account|r" or ""))
+        GameTooltip:AddLine(ns.ClassColored(self.a.name, self.a.class) .. (self.a.linked and "  |cff88ccffother account|r" or "")
+            .. (self.a.away and "  |cffbbbbbbother server|r" or ""))
         GameTooltip:AddLine("Click: dismiss   Right-click: menu   Drag: move", 0.6, 0.8, 1)
         GameTooltip:Show()
     end)
@@ -458,17 +462,18 @@ function L.CheckAlerts()
                     if not nextAt or at < nextAt then nextAt = at end
                 elseif not db().dismissed[id] and not db().muted[guid] then
                     list[#list + 1] = { id = id, guid = guid, name = name or "?", class = class,
-                        what = a.name, item = a.item, linked = linked }
+                        what = a.name, item = a.item, linked = linked,
+                        away = ns.ServerID(guid) ~= ns.ServerID(UnitGUID("player")) }
                 end
             end
         end
     end
     if tm().alertLinked then
         for _, ch in ipairs(L.Characters()) do Look(ch.guid, ch.name, ch.class, ch.tdata.cd, true) end
-        if tm().alertOwn then
+        if tm().alertMine then
             for guid, c in pairs(ns.db.chars) do
                 local t = tm().chars[guid]
-                if t and SameHouse(guid, c.faction) then Look(guid, c.name, c.class, t.cd, false) end
+                if t then Look(guid, c.name, c.class, t.cd, false) end
             end
         end
     end
@@ -521,7 +526,7 @@ function L.OpenMenu()
     for i = 1, 4 do Offer("party" .. i) end
     if #items == 0 then
         items[1] = { text = "|cff888888Target your other character (or group up)|r", disabled = true, func = function() end,
-            tip = "Both accounts online on the same server and faction. Then open this menu again." }
+            tip = "Both accounts online and of the same faction. Then open this menu again." }
     end
     for key, peer in pairs(db().peers) do
         items[#items + 1] = { text = "Unlink " .. (peer.with or "?") .. (online[key] and "  |cff50e050online|r" or ""),

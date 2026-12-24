@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.67.0
+- Ready icons: every character counts now, on both linked accounts and on all your servers (PvE and PvP). An icon stays until you click it away or use the cooldown. The tooltip says when a character is on the other account or another server.
+- "Also this account" is on by default. Naowh's own profession cooldown reminders show those characters too, so turn one of them off if you see them twice.
+- Fix: characters of a linked account on a server with another ID were hidden everywhere (no ready icon, not in the Characters column) and not contacted at login.
+- With several transmutes known, the cooldown that runs longest counts.
+
 ## v1.66.1
 - Transmutes: new button "Test ready icons" under Other account. It shows an example Transmute and Mooncloth icon for 20 seconds, so you can see what the reminder looks like and drag it where you want it. Real cooldowns are not touched.
 

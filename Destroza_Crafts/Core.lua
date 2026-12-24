@@ -94,7 +94,7 @@ local DEFAULTS = {
         chars = {},          -- [guid] = { cd = { [group] = expiry }, shaker = true }
         cdLength = {},       -- [group] = seconds, as seen in game
         alertLinked = true,  -- icon when a cooldown of a linked account is ready
-        alertOwn = false,    -- ... and of this account's characters (Naowh can do that too)
+        alertMine = true,    -- ... and of this account's characters
     },
     link = {                 -- linked WoW accounts (AccountLink.lua; not part of the settings profiles)
         peers = {},          -- [key] = { with = name, chars = { [guid] = { name, full, addr, class, faction, skills, known, cd, shaker } } }
