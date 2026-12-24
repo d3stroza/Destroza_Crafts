@@ -943,28 +943,53 @@ local function IsSupplyFaction(name)
     for _, want in ipairs(FACTION_NAMES) do if name == want then return true end end
 end
 
+-- The faction only gets into the reputation list with the first reputation you
+-- earn. Not in there: you are at the start, Neutral 0. A collapsed header can
+-- hide it as well, so that case is flagged for the UI (maybeHidden).
+local function StartStanding(maybeHidden)
+    return { name = FACTION_NAMES[UnitFactionGroup("player") == "Alliance" and 2 or 1], standing = 4,
+        label = _G["FACTION_STANDING_LABEL4"] or "Neutral", value = 0, low = 0, high = 3000, toNext = 3000,
+        assumed = true, maybeHidden = maybeHidden }
+end
+
+local function FromFactionData(d)
+    local low, high, value = d.currentReactionThreshold or 0, d.nextReactionThreshold or 0, d.currentStanding or 0
+    return { name = d.name, standing = d.reaction, label = _G["FACTION_STANDING_LABEL" .. (d.reaction or 4)],
+        value = value, low = low, high = high, toNext = high > value and (high - value) or nil }
+end
+
 function WR.Standing()
+    local collapsed = false
     -- Forever has the modern reputation API (C_Reputation); the old one as a fallback.
     local R = C_Reputation
     if R and R.GetNumFactions and R.GetFactionDataByIndex then
         for i = 1, R.GetNumFactions() or 0 do
             local d = R.GetFactionDataByIndex(i)
             if d and IsSupplyFaction(d.name) then
-                local low, high, value = d.currentReactionThreshold or 0, d.nextReactionThreshold or 0, d.currentStanding or 0
-                return { name = d.name, standing = d.reaction, label = _G["FACTION_STANDING_LABEL" .. (d.reaction or 4)],
-                    value = value, low = low, high = high, toNext = high > value and (high - value) or nil }
+                -- remembered, so it is still found under a collapsed header
+                if d.factionID then
+                    db().supplyFactionIDs = db().supplyFactionIDs or {}
+                    db().supplyFactionIDs[d.name] = d.factionID
+                end
+                return FromFactionData(d)
             end
+            if d and d.isHeader and d.isCollapsed then collapsed = true end
         end
-        return
+        local id = (db().supplyFactionIDs or {})[StartStanding().name]
+        local d = id and R.GetFactionDataByID and R.GetFactionDataByID(id)
+        if d and IsSupplyFaction(d.name) and (d.reaction or 0) >= 1 then return FromFactionData(d) end
+        return StartStanding(collapsed and not id)
     end
-    if not (GetNumFactions and GetFactionInfo) then return end
+    if not (GetNumFactions and GetFactionInfo) then return StartStanding() end
     for i = 1, GetNumFactions() do
-        local name, _, standing, low, high, value = GetFactionInfo(i)
+        local name, _, standing, low, high, value, _, _, isHeader, isCollapsed = GetFactionInfo(i)
         if IsSupplyFaction(name) then
             return { name = name, standing = standing, label = _G["FACTION_STANDING_LABEL" .. (standing or 4)],
                 value = value, low = low, high = high, toNext = high and value and (high - value) }
         end
+        if isHeader and isCollapsed then collapsed = true end
     end
+    return StartStanding(collapsed)
 end
 
 -- Reputation still missing to reach a standing (5 Friendly .. 8 Exalted).

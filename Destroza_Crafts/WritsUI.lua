@@ -472,6 +472,9 @@ local function Paint()
     else
         local st = WR.Standing()
         if st then parts[#parts + 1] = ("%s: |cffffffff%s|r %d / %d"):format(st.name, st.label or "?", st.value - st.low, st.high - st.low) end
+        if st and st.maybeHidden then
+            parts[#parts + 1] = "|cffff8040no reputation found, counted from 0 - already have some? Open the collapsed headers in your reputation list|r"
+        end
         if why then
             local w = {}
             if why.done > 0 then w[#w + 1] = why.done .. " done" end
@@ -662,7 +665,7 @@ local function BuildSidebar(side)
     y = y - 28
     standBtn = W.Button(host, "Up to a standing", SIDEBAR_W - 20, 22, function()
         local st = WR.Standing()
-        if not (st and st.standing) then print(TAG .. "no supply faction standing found.") return end
+        if not (st and st.standing) then return end
         local items = {}
         for r = st.standing + 1, 8 do
             local n = WR.RepTo(r, st) or 0

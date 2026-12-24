@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.65.2
+- Writs: "Up to a standing" works before you have earned any reputation with the supply faction. If it isn't in your reputation list yet, planning starts at Neutral 0 instead of stopping with "no supply faction standing found".
+- Writs: your standing is also found when its header in the reputation list is collapsed (once the addon has seen the faction). Before that, the status line tells you to open the collapsed headers.
+
 ## v1.65.1
 - Profit Crafts: Target Dummies that pay most when you place and loot them are easy to spot now. The row is tinted green and says PLACE & LOOT behind the name, with the Fused Wiring chance used (orange ~ = estimate, green = your own dummies); the Fused Wiring icon replaces the small TD before the profit. "Best for you now" and the auction house top 3 show the badge too.
 - The row tooltip says what to do with the dummy and shows your own Fused Wiring count so far, also before the 50 dummies are full.
