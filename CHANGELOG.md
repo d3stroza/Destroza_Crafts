@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.66.1
+- Transmutes: new button "Test ready icons" under Other account. It shows an example Transmute and Mooncloth icon for 20 seconds, so you can see what the reminder looks like and drag it where you want it. Real cooldowns are not touched.
+
 ## v1.66.0
 - Transmutes: cooldowns across WoW accounts. Link your other account once (Transmutes > settings > Link another account, both online on the same server and faction, accept the popup there). From then on both accounts tell each other their Transmute, Mooncloth and Salt Shaker cooldowns whenever both are online.
 - The other account's characters show up in the Characters column (marked *) and in the row tooltip. The countdown keeps running while the other account is offline. A cooldown it starts while you are offline arrives the next time both are online.

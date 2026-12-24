@@ -343,6 +343,8 @@ local ALERTS = {
 local SIZE, GAP = 44, 34
 local bar, icons, timer = nil, {}, nil
 local list = {}
+local TEST_SECONDS = 20
+local testTimer           -- running while the test icons show
 
 local function PlaceBar()
     bar:ClearAllPoints()
@@ -351,10 +353,22 @@ local function PlaceBar()
     else bar:SetPoint("TOP", UIParent, "TOP", 0, -190) end
 end
 
+local function Dismiss(a)
+    if a.test then return L.Test(false) end
+    db().dismissed[a.id] = true
+    L.CheckAlerts()
+end
+
 local function IconMenu(a)
     GameTooltip:Hide()
+    if a.test then
+        return W.OpenMenu("Test: " .. a.what, {
+            { text = "End test", func = function() L.Test(false) end },
+            { text = "Reset position", func = function() db().pos = nil; PlaceBar() end },
+        })
+    end
     W.OpenMenu(a.what .. ": " .. a.name, {
-        { text = "Dismiss", func = function() db().dismissed[a.id] = true; L.CheckAlerts() end,
+        { text = "Dismiss", func = function() Dismiss(a) end,
           tip = "Gone until the next time this cooldown is ready." },
         { text = "Never show " .. a.name, func = function() db().muted[a.guid] = a.name; L.CheckAlerts() end,
           tip = "Bring it back on the Transmutes tab: Other account > Linked accounts." },
@@ -387,13 +401,12 @@ local function Icon(i)
     b:SetScript("OnClick", function(self, button)
         if W.JustClosed(button) then return end
         if button == "RightButton" then return IconMenu(self.a) end
-        db().dismissed[self.a.id] = true
         GameTooltip:Hide()
-        L.CheckAlerts()
+        Dismiss(self.a)
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM", 0, -20)
-        GameTooltip:AddLine(self.a.what .. " ready", 1, 1, 1)
+        GameTooltip:AddLine(self.a.what .. " ready" .. (self.a.test and " (test)" or ""), 1, 1, 1)
         GameTooltip:AddLine(ns.ClassColored(self.a.name, self.a.class) .. (self.a.linked and "  |cff88ccffother account|r" or ""))
         GameTooltip:AddLine("Click: dismiss   Right-click: menu   Drag: move", 0.6, 0.8, 1)
         GameTooltip:Show()
@@ -463,9 +476,27 @@ function L.CheckAlerts()
         if a.name ~= b.name then return a.name < b.name end
         return a.what < b.what
     end)
+    if testTimer then
+        for i, a in ipairs(ALERTS) do
+            table.insert(list, i, { id = "test:" .. a.group, test = true, name = UnitName("player"),
+                class = select(2, UnitClass("player")), what = a.name, item = a.item })
+        end
+    end
     if nextAt then timer = C_Timer.NewTimer(math.max(1, nextAt - now + 1), function() timer = nil; L.CheckAlerts(); ns.Transmutes.QueueRefresh() end) end
     PaintAlerts()
 end
+
+-- Example icons with this character's name: to see and place them. They go
+-- away by themselves, on a click or with the button.
+function L.Test(on)
+    if testTimer then testTimer:Cancel(); testTimer = nil end
+    if on then
+        if InCombatLockdown() then print(TAG .. "the ready icons are hidden in combat - test again afterwards.") return end
+        testTimer = C_Timer.NewTimer(TEST_SECONDS, function() L.Test(false) end)
+    end
+    L.CheckAlerts()
+end
+function L.Testing() return testTimer ~= nil end
 
 -------------------------------------------------------------------------------
 -- The menu on the Transmutes tab

@@ -631,6 +631,10 @@ local function BuildSidebar(side)
     Alert("Also this account", "alertOwn", "The same icons for the characters of this account. Naowh's profession cooldown "
         .. "reminders can do that too, so this is off by default.")
         :SetActiveWhen(function() return db().alertLinked end, "Turn on \"Icon when ready\" first.")
+    y = y - 2
+    Place(W.Button(side, "Test ready icons", SIDEBAR_W - 20, 22, function() ns.Link.Test(not ns.Link.Testing()) end,
+        "Shows a Transmute and a Mooncloth icon with this character's name for 20 seconds, so you can see and place them. "
+        .. "Click again to end the test."), 28)
 
     Head("Note")
     local help = W.Text(side, 11, 0.7)
