@@ -93,6 +93,13 @@ local DEFAULTS = {
         minListed = 5,       -- the AH price counts only with this many listings of the result
         chars = {},          -- [guid] = { cd = { [group] = expiry }, shaker = true }
         cdLength = {},       -- [group] = seconds, as seen in game
+        alertLinked = true,  -- icon when a cooldown of a linked account is ready
+        alertOwn = false,    -- ... and of this account's characters (Naowh can do that too)
+    },
+    link = {                 -- linked WoW accounts (AccountLink.lua; not part of the settings profiles)
+        peers = {},          -- [key] = { with = name, chars = { [guid] = { name, full, addr, class, faction, skills, known, cd, shaker } } }
+        dismissed = {},      -- ["guid:group"] = true until that cooldown runs again
+        muted = {},          -- [guid] = name: no ready icons
     },
     portfolio = {            -- the Portfolio tab (account-wide)
         fav = {},            -- [itemID] = true
@@ -290,6 +297,8 @@ function ns.SaveMe(skillsOnly)
     local me = ns.db.chars[guid] or {}
     ns.db.chars[guid] = me
     me.name = UnitName("player")
+    local first, surname = UnitFullName("player")
+    me.full = first and surname and surname ~= "" and (first .. " " .. surname) or first or me.name
     me.class = select(2, UnitClass("player"))
     me.realm, me.faction = MyRealm(), MyFaction()
     me.skills = {}

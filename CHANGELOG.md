@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.66.0
+- Transmutes: cooldowns across WoW accounts. Link your other account once (Transmutes > settings > Link another account, both online on the same server and faction, accept the popup there). From then on both accounts tell each other their Transmute, Mooncloth and Salt Shaker cooldowns whenever both are online.
+- The other account's characters show up in the Characters column (marked *) and in the row tooltip. The countdown keeps running while the other account is offline. A cooldown it starts while you are offline arrives the next time both are online.
+- New: an icon on your screen when Transmute or Mooncloth is ready on the other account, with the character's name below. Click it away, right-click for a menu, drag to move; hidden in combat. Option "Also this account" for the characters of this account (off by default).
+- Both accounts need this version.
+
 ## v1.65.2
 - Writs: "Up to a standing" works before you have earned any reputation with the supply faction. If it isn't in your reputation list yet, planning starts at Neutral 0 instead of stopping with "no supply faction standing found".
 - Writs: your standing is also found when its header in the reputation list is collapsed (once the addon has seen the faction). Before that, the status line tells you to open the collapsed headers.

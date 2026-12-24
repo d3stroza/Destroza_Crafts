@@ -77,6 +77,13 @@ local function Entries()
     return entries
 end
 
+-- Every recipe of the list, for the account link.
+function T.Spells()
+    local out = {}
+    for _, e in ipairs(Entries()) do if not e.salt then out[#out + 1] = e.spell end end
+    return out
+end
+
 local function Reagents(e)
     if e.salt then return { SALT.reagent, 1, made = SALT.made } end
     local nf = ns.Naowh()
@@ -124,6 +131,7 @@ end
 function T.ScanCooldowns()
     local c = CharData()
     if not c then return end
+    local changed = false
     c.shaker = (C_Item.GetItemCount(SALT.tool, true) or 0) > 0
     local checked = {}
     for _, e in ipairs(Entries()) do
@@ -133,12 +141,15 @@ function T.ScanCooldowns()
                 checked[e.group] = true
                 local left, length, unknown = ReadCooldown(e.spell, e.salt and SALT.tool or nil)
                 if not unknown then
-                    c.cd[e.group] = left and (GetServerTime() + left) or 0
+                    local old, new = c.cd[e.group], left and math.floor(GetServerTime() + left + 0.5) or 0
+                    if not old or math.abs(old - new) > 5 then changed = true end
+                    c.cd[e.group] = new
                     if length and length > 60 then db().cdLength[e.group] = math.floor(length + 0.5) end
                 end
             end
         end
     end
+    if changed and ns.Link then ns.Link.Changed() end
 end
 
 local function CooldownLength(group)
@@ -162,7 +173,7 @@ local function CharState(ch, e)
     local skills = ch.self and (ns.skills or {}) or (ch.skills or {})
     local rank = skills[e.profID]
     if not rank then return nil end
-    local tdata = db().chars[ch.guid]
+    local tdata = ch.tdata or db().chars[ch.guid]
     local knows
     if e.salt then
         knows = tdata and tdata.shaker
@@ -181,12 +192,14 @@ end
 
 local function Characters(e)
     local out = {}
-    for _, ch in ipairs(ns.Roster()) do
-        if not ch.naowhOnly then
-            local state, rank, left = CharState(ch, e)
-            if state then out[#out + 1] = { ch = ch, state = state, rank = rank, left = left } end
-        end
+    local function Add(ch)
+        local state, rank, left = CharState(ch, e)
+        if state then out[#out + 1] = { ch = ch, state = state, rank = rank, left = left } end
     end
+    for _, ch in ipairs(ns.Roster()) do
+        if not ch.naowhOnly then Add(ch) end
+    end
+    for _, ch in ipairs(ns.Link.Characters()) do Add(ch) end
     local order = { ready = 1, cooldown = 2, learn = 3, low = 4 }
     table.sort(out, function(a, b)
         if order[a.state] ~= order[b.state] then return order[a.state] < order[b.state] end
@@ -362,7 +375,7 @@ local COL_TIPS = {
     cd = "Cooldown of the craft. Crafts in one group share it (all Alchemy transmutes share one).",
     listed = "Listings of the result in the last AH scan - how much the market can take.",
     learn = "Where to learn it - click for vendors and trainers with waypoints.",
-    who = "Your characters: green = ready, yellow = on cooldown, grey = could learn it, dark = skill too low.",
+    who = "Your characters: green = ready, yellow = on cooldown, grey = could learn it, dark = skill too low. * = on a linked account.",
 }
 
 local function TintCard(card, v)
@@ -394,7 +407,7 @@ local function WhoText(chars)
     local parts = {}
     for i, c in ipairs(chars) do
         if i > 4 then parts[#parts + 1] = "|cffbbbbbb+" .. (#chars - 4) .. "|r" break end
-        local name = c.ch.name or "?"
+        local name = (c.ch.name or "?") .. (c.ch.linked and "*" or "")
         if c.state == "ready" then
             parts[#parts + 1] = "|cff50e050" .. name .. "|r"
         elseif c.state == "cooldown" then
@@ -505,6 +518,11 @@ local function QueueRefresh()
     C_Timer.After(0.15, function() queued = false; T.Refresh() end)
 end
 
+-- For the account link: new data from the other account
+function T.QueueRefresh()
+    if page and page:IsShown() then QueueRefresh() end
+end
+
 local function RowTooltip(line)
     local row = line.row
     if not row then return end
@@ -542,7 +560,7 @@ local function RowTooltip(line)
     for _, c in ipairs(row.chars) do
         local txt = c.state == "ready" and "|cff50e050ready|r" or c.state == "cooldown" and ("|cffffd200in " .. ShortTime(c.left) .. "|r")
             or c.state == "learn" and "|cff999999could learn it|r" or ("|cff777777skill " .. (c.rank or 0) .. " / " .. e.skill .. "|r")
-        GameTooltip:AddDoubleLine(ns.ClassColored(c.ch.name, c.ch.class), txt)
+        GameTooltip:AddDoubleLine(ns.ClassColored(c.ch.name, c.ch.class) .. (c.ch.linked and "  |cff88ccffother account|r" or ""), txt)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Left-click: materials for \"Crafts per left-click\" (Craft Queue or Shopping List, as on the Profit Crafts tab)", 0.6, 0.8, 1, true)
@@ -589,6 +607,30 @@ local function BuildSidebar(side)
     Place(W.Slider(side, "AH: min listings of the result", 0, 200, 5, function() return db().minListed end,
         function(v) db().minListed = v; QueueRefresh() end, nil,
         "The AH price only counts when the result has at least this many listings."), 34)
+
+    Head("Other account")
+    y = y - 4
+    local linkBtn = W.Button(side, "Linked accounts", SIDEBAR_W - 20, 22, function() ns.Link.OpenMenu() end,
+        "Shares Transmute, Mooncloth and Salt Shaker cooldowns with your other WoW account. Link once while both are "
+        .. "online on the same server and faction. After that they update each other whenever both are online, and the "
+        .. "countdown keeps running here while the other one is offline.")
+    linkBtn.Update = function(self)
+        local n = ns.Link.Count()
+        self.text:SetText(n > 0 and ("Linked accounts: |cff50e050" .. n .. "|r") or "Link another account")
+    end
+    Place(linkBtn, 28)
+    local function Alert(label, key, tip)
+        local w = W.Check(side, label, function() return db()[key] end,
+            function(v) db()[key] = v; ns.Link.CheckAlerts(); W.UpdateAll(widgets) end, tip)
+        Place(w, W.CHECK_ROW)
+        return w
+    end
+    Alert("Icon when ready", "alertLinked",
+        "Transmute or Mooncloth ready on the other account: its icon with the character's name shows on your screen. "
+        .. "Click it away, right-click for a menu, drag to move. Hidden in combat.")
+    Alert("Also this account", "alertOwn", "The same icons for the characters of this account. Naowh's profession cooldown "
+        .. "reminders can do that too, so this is off by default.")
+        :SetActiveWhen(function() return db().alertLinked end, "Turn on \"Icon when ready\" first.")
 
     Head("Note")
     local help = W.Text(side, 11, 0.7)
