@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.67.1
+- Skill-Up: fixed "No route found" for Enchanting from skill 1. The recipes every enchanter starts with (Runed Copper Rod, Mote of Magic, Novice's Practice Wand, the first bracer enchant) were treated as if they needed skill 10 or 20.
+- Skill-Up: recipes you already know always count as craftable, whatever skill the data gives.
+- Skill-Up: item data that arrives after Plan Route is used now. Before, "loading ... items" stayed and those results counted as worth nothing.
+
 ## v1.67.0
 - Ready icons: every character counts now, on both linked accounts and on all your servers (PvE and PvP). An icon stays until you click it away or use the cooldown. The tooltip says when a character is on the other account or another server.
 - "Also this account" is on by default. Naowh's own profession cooldown reminders show those characters too, so turn one of them off if you see them twice.

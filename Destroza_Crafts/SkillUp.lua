@@ -125,11 +125,24 @@ local function ReturnValue(itemID, made, profID)
     return best, how, unit
 end
 
+-- Enchanting's starting recipes in WoW Forever: every enchanter knows them from
+-- skill 1 on. Naowh's data has them without a source and with the skill where
+-- they turn yellow in place of the one they are learned at.
+local STARTERS = {
+    [7421] = true,      -- Runed Copper Rod
+    [1245320] = true,   -- Mote of Magic
+    [1245321] = true,   -- Novice's Practice Wand
+    [7418] = true,      -- the first bracer enchant
+}
+-- Mote of Magic: sold by Enchanting Supplies vendors for a few copper. Used
+-- only when neither Naowh's vendor data nor the last scan has a price.
+local MOTE, MOTE_PRICE = 247786, 10
+
 -- Price to learn a recipe you don't know yet, or nil if you can't get it.
 local function LearnCost(r)
     -- Skill-1 recipes without a recorded source come with the profession itself
     -- (e.g. Runed Copper Rod for Enchanting).
-    if r.source == "unknown" and (r.skill or 0) <= 1 then return 0 end
+    if STARTERS[r.spell] or (r.source == "unknown" and (r.skill or 0) <= 1) then return 0 end
     if r.source == "trainer" or r.source == "teacher" then
         local rf = RF()
         return (rf and rf.Cost and rf.Cost(r)) or r.cost or 0
@@ -167,6 +180,7 @@ end
 
 local function PartPrice(id, startSkill, depth)
     local buy, from = ns.BuyPrice(id)
+    if not buy and id == MOTE then buy, from = MOTE_PRICE, "vendor" end
     if from == "ah" and SU.qtyPrice[id] then buy = SU.qtyPrice[id] end
     if not db().craftOwn or depth > 2 then return buy, from end
     local memo = ownMemo[id]
@@ -392,7 +406,9 @@ local function Candidates(profID)
                     local cds = nf.Professions and nf.Professions.CooldownRecipes
                     out[#out + 1] = {
                         cooldown = cds and cds[r.spell] or false,
-                        r = r, spell = r.spell, item = r.item, skill = r.skill or 1,
+                        r = r, spell = r.spell, item = r.item,
+                        -- what you know you can craft, whatever skill the data says
+                        skill = (known or STARTERS[r.spell]) and 1 or r.skill or 1,
                         yellow = r.yellow, grey = r.grey, made = made, parts = parts,
                         cost = cost, ret = ret, how = how, net = cost - ret, unit = unit,
                         known = known, learn = s.recipeCost and learn or 0, rawLearn = learn,
@@ -1712,7 +1728,7 @@ local function Refresh(force)
     if ns.SUTracker then ns.SUTracker.Sync(false) end
 end
 -- deliberate route actions plan right away
-local function Replan() Refresh(true) end
+local function Replan() SU.replans = 0; Refresh(true) end
 SU.Refresh = Refresh
 function SU.QueueRefresh() if page and page:IsShown() then return SU.SettingChanged() end end
 SU.Replan = Replan
@@ -1755,14 +1771,22 @@ local function QueueRefresh()
 end
 SU.SettingChanged = QueueRefresh
 
--- Item data arriving (vendor prices of results): recalculate, at most every 2 s.
+-- Item data arriving (vendor prices of results): plan again with it, at most
+-- every 2 s and three times per Plan Route. Not after a setting changed: then
+-- the route waits for Plan Route.
+local MAX_REPLANS = 3
 local itemWait = CreateFrame("Frame")
 itemWait:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local itemQueued = false
 itemWait:SetScript("OnEvent", function()
     if itemQueued or not (page and page:IsShown()) or (SU.pending or 0) == 0 then return end
     itemQueued = true
-    C_Timer.After(2, function() itemQueued = false; Refresh() end)
+    C_Timer.After(2, function()
+        itemQueued = false
+        local again = SU.route and not dirty and (SU.replans or 0) < MAX_REPLANS
+        if again then SU.replans = (SU.replans or 0) + 1 end
+        Refresh(again and true or nil)
+    end)
 end)
 
 -------------------------------------------------------------------------------
