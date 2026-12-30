@@ -25,11 +25,12 @@ local hideCheck
 local function db() return R.DB() end
 
 -------------------------------------------------------------------------------
--- Which character the list is for: this one, or a twink you mail consumables
--- to. Account-wide (db().miniTarget = { key, first, label }): it stays on
--- every character you log onto - you gather for that twink from your bank
--- characters - until you close the mini view with x. On the twink itself the
--- mini view shows its own list.
+-- Which character the list is for: the one you opened the mini view on, or one
+-- picked under For. Account-wide (db().miniTarget = { key, first, label,
+-- auto }): it stays on every character you log onto - you gather for it from
+-- your bank characters - until you close the mini view with x. On that
+-- character itself the mini view shows its own list (Target() is nil).
+-- auto = not picked by hand: closing the mini view any other way forgets it too.
 -------------------------------------------------------------------------------
 local function Target()
     local t = R.DB().miniTarget
@@ -148,8 +149,18 @@ local function ForText(target)
     return "For: " .. (target and (target.colored or target.label) or MyName()) .. "  |cff888888v|r"
 end
 
-local function SetTarget(c)
-    R.DB().miniTarget = c and { key = c.key, first = c.first, label = c.label, colored = c.colored } or nil
+local function Remember(c, auto)
+    R.DB().miniTarget = c and { key = c.key, first = c.first, label = c.label, colored = c.colored, auto = auto } or nil
+end
+
+-- Opened without a pick: the list belongs to this character from now on, also
+-- after logging onto another one. Without account data yet: next paint.
+local function PinMe()
+    if not R.DB().miniTarget then Remember(MeChar(), true) end
+end
+
+local function SetTarget(c, auto)
+    Remember(c, auto)
     offset = 0
     M.Paint()
 end
@@ -157,7 +168,7 @@ end
 local function ForMenu()
     local list = ns.AccountChars and ns.AccountChars()
     local cur = Target()
-    local items = { { text = (cur and "   " or "|cff50e050>|r ") .. MyName() .. " |cff888888(this character)|r", func = function() SetTarget(nil) end } }
+    local items = { { text = (cur and "   " or "|cff50e050>|r ") .. MyName() .. " |cff888888(this character)|r", func = function() SetTarget(MeChar(), true) end } }
     if not list then
         items[#items + 1] = { text = "|cff888888No data on your other characters - needs Baganator, EllesmereUI Bags or Naowh's Alt Item Counts|r",
             disabled = true, func = function() end }
@@ -465,6 +476,7 @@ end
 -------------------------------------------------------------------------------
 local function Paint()
     if not (frame and frame:IsShown()) then return end
+    PinMe()
     local target = Target()
     frame.title:SetText(TitleText(target))
     frame.forBtn.text:SetText(ForText(target))
@@ -593,13 +605,13 @@ local function Build()
         frame:SetPoint("RIGHT", UIParent, "RIGHT", -260, 40)
     end
 
-    -- x closes it and forgets the twink; next time it starts on this character
+    -- x closes it and forgets the character; next time it starts on the one you are on
     local close = W.WinButton(frame, "close", 20, nil, nil, function() R.DB().miniTarget = nil; M.Toggle(false) end)
     close:SetPoint("TOPRIGHT", -4, -4)
     -- maximize: back to the big window on the Raid Prep tab, the mini view closes
     local max = W.WinButton(frame, "max", 20, "Maximize", "Opens Destroza Crafts on the Raid Prep tab and closes the mini view.",
         function()
-            M.Toggle(false)
+            M.Toggle(false, true)
             local big = _G.Destroza_VendorCraftsFrame
             if not (big and big:IsShown() and ns.db.page == "raid") then ns.OpenPage("raid") end
         end)
@@ -616,8 +628,9 @@ local function Build()
         "Puts what is still missing on Naowh's Shopping List. What your other characters, banks or mail hold is not "
         .. "bought again - fetch it. Blasted Lands buffs and Jujus: their hand-in mats go on the list.")
     frame.forBtn = W.Button(frame, "For: This character", 100, 20, ForMenu,
-        "Whose packing list: this character, or a twink you mail consumables to. For a twink it counts its bags, "
-        .. "its mailbox and what you mail it now, with the preset picked on that character. The pick stays on every character until you close this window with x.")
+        "Whose packing list: the character you opened this window on, or another one you pick here. It stays on every character "
+        .. "you log onto until you close this window with x. From another character it counts the bags and mailbox of the one it is for "
+        .. "and what you mail it now, with the preset picked on that character.")
     frame.forBtn:SetPoint("TOPLEFT", 8, -30)
     frame.forBtn:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
     shop:SetPoint("TOPRIGHT", -8, -56)
@@ -872,9 +885,12 @@ function M.Sync()
     if frame and frame:IsShown() then Queue() end
 end
 
-function M.Toggle(show)
+-- keep: closing it to go to the big window, the list stays on its character
+function M.Toggle(show, keep)
     if not frame then Build() end
     if show == nil then show = not frame:IsShown() end
+    local t = db().miniTarget
+    if not show and not keep and t and t.auto then db().miniTarget = nil end
     db().miniShown = show and true or false
     frame:SetShown(show)
     if show then

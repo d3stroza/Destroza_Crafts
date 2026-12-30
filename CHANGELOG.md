@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.67.2
+- Raid Prep mini view: the list stays on the character you opened it on. Before, logging onto another character to mail things over switched the list to that character, and you had to pick your main under "For:" again. On the other character, Attach and "Pick up from" now work for your main right away.
+- Closing the mini view with x forgets the character; next time it starts on the one you are on. You can still pick any character under "For:".
+
 ## v1.67.1
 - Skill-Up: fixed "No route found" for Enchanting from skill 1. The recipes every enchanter starts with (Runed Copper Rod, Mote of Magic, Novice's Practice Wand, the first bracer enchant) were treated as if they needed skill 10 or 20.
 - Skill-Up: recipes you already know always count as craftable, whatever skill the data gives.
