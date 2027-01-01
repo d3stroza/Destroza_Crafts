@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.67.3
+- Fixed (Auction Watch): after every post or cancel it read your auctions and searched each of your listed items even while it was switched off. The auction house answers one request at a time, so the Post button stayed grey meanwhile. Switched off, it now sends no requests at all.
+
 ## v1.67.2
 - Raid Prep mini view: the list stays on the character you opened it on. Before, logging onto another character to mail things over switched the list to that character, and you had to pick your main under "For:" again. On the other character, Attach and "Pick up from" now work for your main right away.
 - Closing the mini view with x forgets the character; next time it starts on the one you are on. You can still pick any character under "For:".

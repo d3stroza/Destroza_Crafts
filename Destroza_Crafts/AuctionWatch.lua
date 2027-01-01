@@ -149,7 +149,7 @@ end
 
 local function QueryOwned(tries)
     tries = tries or 0
-    if not ns.AHOpen() then return end
+    if not (ns.AHOpen() and DB().on) then return end
     if not Ready() then
         if tries < 20 then C_Timer.After(0.3, function() QueryOwned(tries + 1) end) end
         return
@@ -295,7 +295,7 @@ local queue, current = {}, nil
 local NextSearch
 NextSearch = function()
     if current or #queue == 0 then return end
-    if not ns.AHOpen() then wipe(queue); return end
+    if not (ns.AHOpen() and DB().on) then wipe(queue); return end
     if (ns.AHBusy and ns.AHBusy()) or not Ready() then
         C_Timer.After(0.5, NextSearch)
         return
@@ -314,8 +314,12 @@ local function SearchAll()
     NextSearch()
 end
 
+-- Switched off it asks the auction house nothing: every query keeps the
+-- Post button (Naowh's, Blizzard's) grey until it is answered.
 local function RefreshNow()
+    if not (ns.AHOpen() and DB().on) then return end
     countdown = DB().interval
+    if ownedWait then ownedWait:Cancel() end
     ownedWait = C_Timer.NewTimer(3, function() ownedWait = nil; SearchAll() end)   -- in case the owned list doesn't answer
     QueryOwned()
 end
@@ -1062,7 +1066,11 @@ local function SetOn(v)
     DB().on = v and true or false
     if ns.ahwCheck then ns.ahwCheck:Update() end
     if v and ns.AHOpen() then ShowFrame(); RefreshNow()
-    elseif frame then frame:Hide() end
+    elseif not v then
+        wipe(queue)
+        if ownedWait then ownedWait:Cancel(); ownedWait = nil end
+        if frame then frame:Hide() end
+    end
 end
 
 SLASH_DESTROZAAHW1 = "/dcah"
